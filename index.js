@@ -1754,17 +1754,23 @@ const MOOD_ALIASES = {
     "микс": "random_cute", "рандом": "random_cute", "random": "random_cute",
     "хаос": "random_all", "chaos": "random_all",
     "смущенный": "shy", "смущённый": "shy", "shy": "shy",
+    "оч.смущенный": "very_shy", "оч.смущённый": "very_shy", "оченьсмущенный": "very_shy", "very_shy": "very_shy",
     "растерянный": "confused", "confused": "confused",
     "игривый": "playful", "ня": "playful", "playful": "playful",
     "софт": "soft", "уютный": "soft", "soft": "soft",
     "обидчивый": "whiny", "плакса": "whiny", "whiny": "whiny",
     "восторг": "excited", "радостный": "excited", "excited": "excited",
     "сонный": "sleepy", "сон": "sleepy", "sleepy": "sleepy",
+    "злой": "angry", "angry": "angry",
+    "ярость": "very_angry", "оченьзлой": "very_angry", "very_angry": "very_angry",
     "глупышка": "silly", "дурашка": "silly", "silly": "silly",
+    "дразнилка": "tease", "tease": "tease",
+    "кибер": "cyber", "cyber": "cyber",
     "цундере": "tsundere", "цундэре": "tsundere", "tsundere": "tsundere",
     "кудере": "kuudere", "куудэре": "kuudere", "kuudere": "kuudere",
     "яндере": "yandere", "яндэре": "yandere", "yandere": "yandere",
     "тюнибё": "chuunibyou", "пафос": "chuunibyou", "chuunibyou": "chuunibyou",
+    "свой": "custom", "custom": "custom",
     "аристократ": "ojousama", "ojousama": "ojousama",
     "глитч": "glitch", "glitch": "glitch",
     "шепот": "whisper", "шёпот": "whisper", "whisper": "whisper"
@@ -1790,37 +1796,44 @@ function handleShyCommand(rawArg) {
         return;
     }
 
-    if (arg === "няшка" || arg === "nyashka") {
-        const next = !SettingsStore.get("nyashkaMode");
-        SettingsStore.set("nyashkaMode", next);
-        notifyToast("Режим няшки: " + (next ? "ВКЛ" : "ВЫКЛ"));
+    const QUICK_TOGGLES = {
+        "няшка": ["nyashkaMode", "Режим няшки"],
+        "nyashka": ["nyashkaMode", "Режим няшки"],
+        "дописки": ["addTails", "Дописки в конце"],
+        "tails": ["addTails", "Дописки в конце"],
+        "рп": ["addRpActions", "RP-действия"],
+        "rp": ["addRpActions", "RP-действия"],
+        "эмодзи": ["skipEmojiOnly", "Фильтр эмодзи"],
+        "emoji": ["skipEmojiOnly", "Фильтр эмодзи"],
+        "субтекст": ["rpSubtext", "RP мелким текстом (-#)"],
+        "subtext": ["rpSubtext", "RP мелким текстом (-#)"],
+        "спойлер": ["spoilerExtras", "Спойлер для RP/дописок"],
+        "spoiler": ["spoilerExtras", "Спойлер для RP/дописок"],
+        "комбо": ["comboMode", "Комбо-смущение"],
+        "combo": ["comboMode", "Комбо-смущение"],
+        "контекст": ["smartContext", "Умный контекст"],
+        "smart": ["smartContext", "Умный контекст"],
+        "автостиль": ["autoContextMood", "Авто-стиль по смыслу"],
+        "auto": ["autoContextMood", "Авто-стиль по смыслу"],
+        "значок": ["showStyleBadge", "Значок стиля на сердечке"],
+        "badge": ["showStyleBadge", "Значок стиля на сердечке"]
+    };
+
+    if (QUICK_TOGGLES[arg]) {
+        const pair = QUICK_TOGGLES[arg];
+        const next = !SettingsStore.get(pair[0]);
+        SettingsStore.set(pair[0], next);
+        notifyToast(pair[1] + ": " + (next ? "ВКЛ" : "ВЫКЛ"));
         return;
     }
-    if (arg === "дописки" || arg === "tails") {
-        const next = !SettingsStore.get("addTails");
-        SettingsStore.set("addTails", next);
-        notifyToast("Дописки в конце: " + (next ? "ВКЛ" : "ВЫКЛ"));
-        return;
-    }
-    if (arg === "рп" || arg === "rp") {
-        const next = !SettingsStore.get("addRpActions");
-        SettingsStore.set("addRpActions", next);
-        notifyToast("RP-действия: " + (next ? "ВКЛ" : "ВЫКЛ"));
-        return;
-    }
-    if (arg === "эмодзи" || arg === "emoji") {
-        const next = !SettingsStore.get("skipEmojiOnly");
-        SettingsStore.set("skipEmojiOnly", next);
-        notifyToast("Фильтр эмодзи: " + (next ? "ВКЛ" : "ВЫКЛ"));
-        return;
-    }
+
     if (arg === "ru" || arg === "uk" || arg === "en" || arg === "es") {
         SettingsStore.set("language", arg);
         notifyToast("Язык ShyStutter: " + arg.toUpperCase());
         return;
     }
 
-    notifyToast("Команды: .shy | .shy глупышка | .shy няшка | .shy дописки | .shy рп | .shy ru/uk/en/es");
+    notifyToast("Команды: .shy | .shy злой/свой | .shy няшка/субтекст/спойлер/комбо/контекст/автостиль/значок | .shy ru/uk/en/es");
 }
 
 function getPreviewSample() {
@@ -1843,11 +1856,73 @@ function syncStoreFromProxy() {
 // REACT NATIVE SETTINGS SCREEN (SHIGGYCORD / KETTU / VENDETTA)
 // ============================================================================
 const STUTTER_OPTIONS = [
-    { label: "Лёгкое (30%)", value: 0.3 },
-    { label: "Среднее (50%)", value: 0.5 },
-    { label: "Сильное (70%)", value: 0.7 },
-    { label: "Экстрим (85%)", value: 0.85 }
+    { label: "Лёгкое (30%)", short: "30%", value: 0.3 },
+    { label: "Среднее (50%)", short: "50%", value: 0.5 },
+    { label: "Сильное (70%)", short: "70%", value: 0.7 },
+    { label: "Экстрим (85%)", short: "85%", value: 0.85 }
 ];
+
+function isStutterOptionActive(optValue, curChance) {
+    if (optValue <= 0.35) return curChance <= 0.35;
+    if (optValue <= 0.6) return curChance > 0.35 && curChance <= 0.6;
+    if (optValue <= 0.78) return curChance > 0.6 && curChance <= 0.78;
+    return curChance > 0.78;
+}
+
+let SelectedChannelStoreRef = null;
+let ChannelStoreRef = null;
+
+function resolveChannelStores() {
+    if (!metro) return;
+    if (!SelectedChannelStoreRef) {
+        try {
+            if (typeof metro.findByStoreName === "function") {
+                SelectedChannelStoreRef = metro.findByStoreName("SelectedChannelStore") || null;
+            }
+            if (!SelectedChannelStoreRef && typeof metro.findByProps === "function") {
+                SelectedChannelStoreRef = metro.findByProps("getChannelId") || null;
+            }
+        } catch (e) {}
+    }
+    if (!ChannelStoreRef) {
+        try {
+            if (typeof metro.findByStoreName === "function") {
+                ChannelStoreRef = metro.findByStoreName("ChannelStore") || null;
+            }
+            if (!ChannelStoreRef && typeof metro.findByProps === "function") {
+                ChannelStoreRef = metro.findByProps("getChannel") || null;
+            }
+        } catch (e) {}
+    }
+}
+
+function getCurrentChannelContext(explicitChannelId) {
+    resolveChannelStores();
+    let channelId = explicitChannelId || null;
+    if (!channelId && SelectedChannelStoreRef && typeof SelectedChannelStoreRef.getChannelId === "function") {
+        try { channelId = SelectedChannelStoreRef.getChannelId() || null; } catch (e) {}
+    }
+    let guildId = null;
+    if (channelId && ChannelStoreRef && typeof ChannelStoreRef.getChannel === "function") {
+        try {
+            const ch = ChannelStoreRef.getChannel(channelId);
+            guildId = (ch && (ch.guild_id || ch.guildId)) || null;
+        } catch (e) {}
+    }
+    return { channelId: channelId, guildId: guildId };
+}
+
+function toggleBlockedId(settingKey, id) {
+    if (!id) return false;
+    const rawList = SettingsStore.get(settingKey);
+    const list = Array.isArray(rawList) ? rawList.slice() : [];
+    const exists = list.includes(id);
+    const next = exists
+        ? list.filter(function (item) { return item !== id; })
+        : list.concat([id]);
+    SettingsStore.set(settingKey, next);
+    return !exists;
+}
 
 function resolveUiComponents() {
     // Tier 1: Modern Discord Redesign (TableRowGroup / TableSwitchRow / TableRow)
@@ -1905,13 +1980,16 @@ function Settings() {
         const ui = resolveUiComponents();
 
         const curMood = SettingsStore.get("mood") || "random_cute";
-        const curMoodLabel = (MOODS[curMood] && MOODS[curMood].short) || curMood;
+        const curMoodObj = MOODS[curMood] || MOODS.random_cute || { short: curMood, group: "random" };
+        const curMoodLabel = curMoodObj.short || curMood;
+        const isArchetypeActive = ARCHETYPE_KEYS.includes(curMood);
         const curLang = SettingsStore.get("language") || "ru";
         const curLangObj = LANG_OPTIONS.find(function (o) { return o.value === curLang; });
         const curLangLabel = curLangObj ? curLangObj.label : "Русский (RU)";
         const curStutter = SettingsStore.get("stutterChance");
-        const curStutterObj = STUTTER_OPTIONS.find(function (o) { return Math.abs(o.value - curStutter) < 0.05; });
+        const curStutterObj = STUTTER_OPTIONS.find(function (o) { return isStutterOptionActive(o.value, curStutter); });
         const curStutterLabel = curStutterObj ? curStutterObj.label : "Среднее (50%)";
+        const TextInput = RN.TextInput;
 
         function renderSection(key, title, sectionChildren) {
             if (ui.tier === "redesign" || ui.tier === "forms") {
@@ -2024,39 +2102,63 @@ function Settings() {
             );
         }
 
+        function renderMoodList(sectionKey, title, keys) {
+            return renderSection(
+                sectionKey,
+                title,
+                keys.filter(function (key) { return Boolean(MOODS[key]); }).map(function (key) {
+                    return renderRow(
+                        "mood-" + key,
+                        (curMood === key ? "● " : "○ ") + MOODS[key].label,
+                        null,
+                        function () {
+                            SettingsStore.set("mood", key);
+                            SettingsStore.set("enabled", true);
+                            setOpenSection(null);
+                            notifyToast("Стиль: " + MOODS[key].short);
+                        }
+                    );
+                })
+            );
+        }
+
         const children = [
             renderSection("sec-main", "ShyStutter v4.0.2", [
-                makeSwitch("enabled", "Включить ShyStutter", "Преобразование отправляемых сообщений (команды: .shy или /shy)"),
+                makeSwitch("enabled", "Включить ShyStutter", "Преобразование отправляемых сообщений (команды: .shy или /shy; \\текст — обход, .s текст — принудительно)"),
                 makeSwitch("showChatButton", "♥ Кнопка сердечка в поле ввода", "Тап: вкл/выкл • Удержание: быстрое меню стилей"),
-                makeSwitch("showStyleBadge", "🏷 Значок стиля на сердечке", "Показывает эмодзи выбранного стиля в углу сердечка (как на ПК)"),
                 renderDivider("div-m1"),
                 renderRow(
-                    "row-mood",
-                    "🎭 Стиль: " + curMoodLabel,
-                    openSection === "mood" ? "Нажми чтобы свернуть список" : "Нажми чтобы выбрать стиль",
-                    function () { setOpenSection(openSection === "mood" ? null : "mood"); }
+                    "row-emotions",
+                    "😳 Эмоции: " + curMoodLabel,
+                    openSection === "emotions" ? "Нажми чтобы свернуть список" : "Случайные миксы и 9 эмоций",
+                    function () { setOpenSection(openSection === "emotions" ? null : "emotions"); }
+                ),
+                renderDivider("div-m2"),
+                renderRow(
+                    "row-archetypes",
+                    "🎭 Архетипы / Персонажи" + (isArchetypeActive ? (": " + curMoodLabel) : ""),
+                    openSection === "archetypes" ? "Нажми чтобы свернуть список" : "10 персонажей (включая «Свой стиль»)",
+                    function () { setOpenSection(openSection === "archetypes" ? null : "archetypes"); }
                 )
             ].filter(Boolean))
         ];
 
-        if (openSection === "mood") {
+        if (openSection === "emotions") {
             children.push(
-                renderSection(
-                    "sec-mood-list",
-                    "Выбор стиля",
-                    Object.keys(MOODS).map(function (key) {
-                        return renderRow(
-                            "mood-" + key,
-                            (curMood === key ? "● " : "○ ") + MOODS[key].label,
-                            null,
-                            function () {
-                                SettingsStore.set("mood", key);
-                                SettingsStore.set("enabled", true);
-                                setOpenSection(null);
-                                notifyToast("Стиль: " + MOODS[key].short);
-                            }
-                        );
-                    })
+                renderMoodList(
+                    "sec-emotions-list",
+                    "😳 Эмоции и миксы",
+                    ["random_cute", "random_all"].concat(EMOTION_KEYS)
+                )
+            );
+        }
+
+        if (openSection === "archetypes") {
+            children.push(
+                renderMoodList(
+                    "sec-archetypes-list",
+                    "🎭 Архетипы / Персонажи",
+                    ARCHETYPE_KEYS
                 )
             );
         }
@@ -2106,7 +2208,7 @@ function Settings() {
                     "sec-stutter-list",
                     "Сила заикания",
                     STUTTER_OPTIONS.map(function (opt) {
-                        const active = Math.abs(opt.value - curStutter) < 0.05;
+                        const active = isStutterOptionActive(opt.value, curStutter);
                         return renderRow(
                             "st-" + opt.value,
                             (active ? "● " : "○ ") + opt.label,
@@ -2122,7 +2224,7 @@ function Settings() {
         }
 
         children.push(
-            renderSection("sec-effects", "Эффекты и фильтры", [
+            renderSection("sec-effects", "🎛️ Эффекты и фишки", [
                 makeSwitch("nyashkaMode", "🐱 Режим няшки (а→я, у→ю, ny/ñ)", "Стабильная замена гласных под выбранный язык"),
                 makeSwitch("addPrefix", "🗣 Вступления", "О-ой.. / Э-эм.. / Уэээээ.. / Н-ня?.."),
                 makeSwitch("addRpActions", "✨ RP-действия (*краснеет*)", "Добавляет действия в звёздочках"),
@@ -2134,12 +2236,88 @@ function Settings() {
                 makeSwitch("addMidInserts", "Паузы в середине фраз", "Вставки между предложениями"),
                 makeSwitch("vowelStretch", "Растягивание гласных и тильды (~)", "привееет, пожаалуйста"),
                 makeSwitch("stylizePunctuation", "Стилизация знаков", ".. / !! / ??.."),
-                makeSwitch("skipEmojiOnly", "Не трогать сообщения только из эмодзи", "Пропускает сообщения без букв (😳, 😂)"),
-                makeSwitch("smartContext", "Умный контекст", "Подстраивает стиль под вопросы и восклицания"),
-                makeSwitch("autoContextMood", "Авто-стиль по смыслу", "спокойной ночи → сонный, прости → смущённый"),
-                makeSwitch("comboMode", "Комбо-смущение", "Чем чаще пишешь подряд, тем сильнее заикание")
+                makeSwitch("skipEmojiOnly", "Не трогать сообщения только из эмодзи", "Пропускает сообщения без букв (😳, 😂)")
             ])
         );
+
+        children.push(
+            renderSection("sec-smart", "🧠 Умные режимы", [
+                makeSwitch("smartContext", "Умный контекст по смыслу", "Реагирует на «спокойной ночи», «спасибо», «люблю/скучаю»"),
+                makeSwitch("autoContextMood", "Авто-стиль на 1 фразу", "«прости» → Оч. смущённый, «ура» → Восторженный, «бесит» → Злой"),
+                makeSwitch("comboMode", "Combo-смущение", "Чем чаще пишешь подряд, тем сильнее заикание"),
+                makeSwitch("showStyleBadge", "🏷 Значок стиля на сердечке", "Показывает эмодзи выбранного стиля в углу кнопки ♥"),
+                makeSwitch("showToasts", "Показывать уведомления", "Тосты при переключении стиля, языка и режимов")
+            ])
+        );
+
+        if (TextInput) {
+            const customFields = [
+                { key: "customPrefixes", label: "Вступления (через запятую)", placeholder: "О-ой.., П-прости.., Н-ну.." },
+                { key: "customActions", label: "RP-действия (через запятую)", placeholder: "*краснеет*, *прячет лицо*" },
+                { key: "customKaomoji", label: "Каомодзи (через запятую)", placeholder: ">.<, ^^\", >///<" },
+                { key: "customWordPairs", label: "Замены слов (слово=замена, через запятую)", placeholder: "привет=приветик, спасибо=спасибки" }
+            ];
+            children.push(
+                React.createElement(
+                    View,
+                    {
+                        key: "sec-custom",
+                        style: {
+                            backgroundColor: "#2b2d31",
+                            borderRadius: 12,
+                            marginHorizontal: 12,
+                            marginTop: 12,
+                            paddingVertical: 10,
+                            paddingHorizontal: 12
+                        }
+                    },
+                    React.createElement(
+                        Text,
+                        {
+                            style: {
+                                color: "#b5bac1",
+                                fontSize: 12,
+                                fontWeight: "700",
+                                marginBottom: 8,
+                                textTransform: "uppercase"
+                            }
+                        },
+                        "🛠️ Свой стиль (конструктор)"
+                    ),
+                    customFields.map(function (field) {
+                        return React.createElement(
+                            View,
+                            { key: "cf-" + field.key, style: { marginBottom: 10 } },
+                            React.createElement(
+                                Text,
+                                { style: { color: "#dbdee1", fontSize: 13, marginBottom: 4 } },
+                                field.label
+                            ),
+                            React.createElement(TextInput, {
+                                key: "ti-" + field.key,
+                                value: String(SettingsStore.get(field.key) || ""),
+                                placeholder: field.placeholder,
+                                placeholderTextColor: "#80848e",
+                                onChangeText: function (val) {
+                                    SettingsStore.set(field.key, val);
+                                    forceUpdate();
+                                },
+                                style: {
+                                    backgroundColor: "#1e1f22",
+                                    color: "#f2f3f5",
+                                    borderRadius: 8,
+                                    borderWidth: 1,
+                                    borderColor: "#3f4147",
+                                    paddingHorizontal: 10,
+                                    paddingVertical: 8,
+                                    fontSize: 14
+                                }
+                            })
+                        );
+                    })
+                )
+            );
+        }
 
         children.push(
             renderSection("sec-test", "Проверка", [
@@ -2182,7 +2360,7 @@ function QuickMenuModal(props) {
     try { useProxy(storage); } catch (e) {}
     const onClose = (props && props.onClose) || function () {};
     const [, forceUpdate] = React.useReducer(function (x) { return x + 1; }, 0);
-    const [showMoods, setShowMoods] = React.useState(false);
+    const [openGroup, setOpenGroup] = React.useState(null);
 
     React.useEffect(function () {
         return SettingsStore.subscribe(forceUpdate);
@@ -2203,6 +2381,15 @@ function QuickMenuModal(props) {
         const curMoodShort = moodInfo.short || curMood;
         const activeColor = moodInfo.color || "#ff77b7";
         const curLang = SettingsStore.get("language") || "ru";
+        const curStutter = SettingsStore.get("stutterChance");
+        const ctx = getCurrentChannelContext();
+        const rawDC = SettingsStore.get("disabledChannels");
+        const rawDG = SettingsStore.get("disabledGuilds");
+        const disabledChannels = Array.isArray(rawDC) ? rawDC : [];
+        const disabledGuilds = Array.isArray(rawDG) ? rawDG : [];
+        const isChannelBlocked = Boolean(ctx.channelId && disabledChannels.includes(ctx.channelId));
+        const isGuildBlocked = Boolean(ctx.guildId && disabledGuilds.includes(ctx.guildId));
+        const blockedHere = isChannelBlocked || isGuildBlocked;
 
         function quickToggleRow(key, label) {
             const val = Boolean(SettingsStore.get(key));
@@ -2219,23 +2406,48 @@ function QuickMenuModal(props) {
                         flexDirection: "row",
                         alignItems: "center",
                         justifyContent: "space-between",
-                        paddingVertical: 8,
+                        paddingVertical: 7,
+                        paddingHorizontal: 6,
                         borderBottomWidth: 1,
                         borderBottomColor: "#383a40"
                     }
                 },
-                React.createElement(Text, { style: { color: "#f2f3f5", fontSize: 14, flex: 1 } }, label),
+                React.createElement(Text, { style: { color: "#f2f3f5", fontSize: 13, flex: 1, paddingRight: 8 } }, label),
                 Switch
                     ? React.createElement(Switch, { value: val, onValueChange: toggle })
-                    : React.createElement(Text, { style: { color: val ? "#57f287" : "#b5bac1", fontSize: 13 } }, val ? "ВКЛ" : "ВЫКЛ")
+                    : React.createElement(Text, { style: { color: val ? "#57f287" : "#b5bac1", fontSize: 12 } }, val ? "ВКЛ" : "ВЫКЛ")
             );
         }
 
-        const moodList = showMoods
-            ? React.createElement(
+        function accordionHeader(groupKey, label) {
+            const isOpen = openGroup === groupKey;
+            return React.createElement(
+                TouchableOpacity,
+                {
+                    key: "qh-" + groupKey,
+                    onPress: function () { setOpenGroup(isOpen ? null : groupKey); },
+                    style: {
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        backgroundColor: "#1e1f22",
+                        borderRadius: 10,
+                        paddingVertical: 10,
+                        paddingHorizontal: 12,
+                        marginBottom: 6
+                    }
+                },
+                React.createElement(Text, { style: { color: "#f2f3f5", fontSize: 14, fontWeight: "600", flex: 1 } }, label),
+                React.createElement(Text, { style: { color: "#b5bac1", fontSize: 13 } }, isOpen ? "▲" : "▼")
+            );
+        }
+
+        function renderMoodGroup(groupKey, keys) {
+            if (openGroup !== groupKey) return null;
+            return React.createElement(
                 View,
-                { key: "qm-mood-list", style: { backgroundColor: "#1e1f22", borderRadius: 10, padding: 6, marginVertical: 6 } },
-                Object.keys(MOODS).map(function (key) {
+                { key: "qm-list-" + groupKey, style: { backgroundColor: "#1e1f22", borderRadius: 10, padding: 6, marginBottom: 8 } },
+                keys.filter(function (key) { return Boolean(MOODS[key]); }).map(function (key) {
                     const active = curMood === key;
                     const itemColor = (MOODS[key] && MOODS[key].color) || "#ff77b7";
                     return React.createElement(
@@ -2245,7 +2457,7 @@ function QuickMenuModal(props) {
                             onPress: function () {
                                 SettingsStore.set("mood", key);
                                 SettingsStore.set("enabled", true);
-                                setShowMoods(false);
+                                setOpenGroup(null);
                                 notifyToast("Стиль: " + MOODS[key].short);
                             },
                             style: {
@@ -2262,6 +2474,93 @@ function QuickMenuModal(props) {
                         )
                     );
                 })
+            );
+        }
+
+        const effectsBody = openGroup === "effects"
+            ? React.createElement(
+                View,
+                { key: "qm-effects-body", style: { backgroundColor: "#1e1f22", borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4, marginBottom: 8 } },
+                quickToggleRow("nyashkaMode", "🐱 Режим няшки (а→я, у→ю, ny/ñ)"),
+                quickToggleRow("addPrefix", "🗣 Вступления (О-ой.. / Уэээ..)"),
+                quickToggleRow("addRpActions", "✨ RP-действия (*краснеет*)"),
+                quickToggleRow("rpSubtext", "🔽 RP мелким текстом (-#)"),
+                quickToggleRow("spoilerExtras", "🫣 Прятать RP/дописки в ||спойлер||"),
+                quickToggleRow("softWords", "🎀 Милые замены слов"),
+                quickToggleRow("addKaomoji", "😊 Каомодзи (>.< / >w<)"),
+                quickToggleRow("addTails", "💬 Дописки в конце"),
+                quickToggleRow("addMidInserts", "Паузы в середине фраз"),
+                quickToggleRow("vowelStretch", "Растягивание гласных и тильды (~)"),
+                quickToggleRow("stylizePunctuation", "Стилизация знаков (.. / !! / ??..)"),
+                quickToggleRow("skipEmojiOnly", "😳 Не трогать сообщения из эмодзи")
+            )
+            : null;
+
+        const smartBody = openGroup === "smart"
+            ? React.createElement(
+                View,
+                { key: "qm-smart-body", style: { backgroundColor: "#1e1f22", borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4, marginBottom: 8 } },
+                quickToggleRow("smartContext", "Умный контекст (сон/любовь/спасибо)"),
+                quickToggleRow("autoContextMood", "Авто-стиль на 1 фразу"),
+                quickToggleRow("comboMode", "Combo-смущение (усиливается подряд)"),
+                quickToggleRow("showStyleBadge", "🏷 Значок стиля на сердечке")
+            )
+            : null;
+
+        const blacklistRows = (ctx.channelId || ctx.guildId)
+            ? React.createElement(
+                View,
+                { key: "qm-blacklist", style: { marginTop: 4 } },
+                ctx.channelId
+                    ? React.createElement(
+                        TouchableOpacity,
+                        {
+                            key: "qm-blk-ch",
+                            onPress: function () {
+                                const nowBlocked = toggleBlockedId("disabledChannels", ctx.channelId);
+                                notifyToast(nowBlocked ? "ShyStutter выключен в этом канале" : "ShyStutter снова включён в этом канале");
+                                forceUpdate();
+                            },
+                            style: {
+                                backgroundColor: "#1e1f22",
+                                borderRadius: 10,
+                                paddingVertical: 9,
+                                paddingHorizontal: 12,
+                                marginBottom: 6
+                            }
+                        },
+                        React.createElement(
+                            Text,
+                            { style: { color: isChannelBlocked ? "#57f287" : "#f2f3f5", fontSize: 13, fontWeight: "600" } },
+                            (isChannelBlocked ? "✅ " : "🚫 ") + "Выключить в этом канале"
+                        )
+                    )
+                    : null,
+                ctx.guildId
+                    ? React.createElement(
+                        TouchableOpacity,
+                        {
+                            key: "qm-blk-g",
+                            onPress: function () {
+                                const nowBlocked = toggleBlockedId("disabledGuilds", ctx.guildId);
+                                notifyToast(nowBlocked ? "ShyStutter выключен на этом сервере" : "ShyStutter снова включён на этом сервере");
+                                forceUpdate();
+                            },
+                            style: {
+                                backgroundColor: "#1e1f22",
+                                borderRadius: 10,
+                                paddingVertical: 9,
+                                paddingHorizontal: 12,
+                                marginBottom: 6
+                            }
+                        },
+                        React.createElement(
+                            Text,
+                            { style: { color: isGuildBlocked ? "#57f287" : "#f2f3f5", fontSize: 13, fontWeight: "600" } },
+                            (isGuildBlocked ? "✅ " : "🚫 ") + "Выключить на этом сервере"
+                        )
+                    )
+                    : null
             )
             : null;
 
@@ -2272,8 +2571,8 @@ function QuickMenuModal(props) {
                     backgroundColor: "#2b2d31",
                     borderRadius: 16,
                     padding: 14,
-                    width: "88%",
-                    maxHeight: "78%",
+                    width: "90%",
+                    maxHeight: "82%",
                     alignSelf: "center"
                 }
             },
@@ -2289,7 +2588,7 @@ function QuickMenuModal(props) {
                 },
                 React.createElement(
                     Text,
-                    { style: { color: "#f2f3f5", fontSize: 18, fontWeight: "700" } },
+                    { style: { color: "#f2f3f5", fontSize: 18, fontWeight: "700", opacity: blockedHere ? 0.55 : 1 } },
                     React.createElement(Text, { style: { color: enabled ? activeColor : "#b5bac1" } }, "♥ "),
                     "ShyStutter ",
                     enabled ? (moodInfo.badge || "") : ""
@@ -2319,10 +2618,10 @@ function QuickMenuModal(props) {
             ),
             React.createElement(
                 ScrollView,
-                { style: { maxHeight: 380 } },
+                { style: { maxHeight: 420 } },
                 React.createElement(
                     View,
-                    { style: { flexDirection: "row", justifyContent: "space-between", marginBottom: 10 } },
+                    { style: { flexDirection: "row", justifyContent: "space-between", marginBottom: 6 } },
                     LANG_OPTIONS.map(function (opt) {
                         const active = curLang === opt.value;
                         return React.createElement(
@@ -2352,31 +2651,45 @@ function QuickMenuModal(props) {
                     })
                 ),
                 React.createElement(
-                    TouchableOpacity,
-                    {
-                        onPress: function () { setShowMoods(!showMoods); },
-                        style: {
-                            flexDirection: "row",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            backgroundColor: "#1e1f22",
-                            borderRadius: 10,
-                            paddingVertical: 10,
-                            paddingHorizontal: 12,
-                            marginBottom: 6
-                        }
-                    },
-                    React.createElement(Text, { style: { color: "#f2f3f5", fontSize: 14, fontWeight: "600" } }, "🎭 Стиль: " + curMoodShort),
-                    React.createElement(Text, { style: { color: "#b5bac1", fontSize: 13 } }, showMoods ? "▲" : "▼")
+                    View,
+                    { style: { flexDirection: "row", justifyContent: "space-between", marginBottom: 10 } },
+                    STUTTER_OPTIONS.map(function (opt) {
+                        const active = isStutterOptionActive(opt.value, curStutter);
+                        return React.createElement(
+                            TouchableOpacity,
+                            {
+                                key: "qm-st-" + opt.value,
+                                onPress: function () {
+                                    SettingsStore.set("stutterChance", opt.value);
+                                    notifyToast("Заикание: " + opt.label);
+                                    forceUpdate();
+                                },
+                                style: {
+                                    flex: 1,
+                                    marginHorizontal: 3,
+                                    paddingVertical: 6,
+                                    borderRadius: 10,
+                                    alignItems: "center",
+                                    backgroundColor: active ? activeColor : "#1e1f22"
+                                }
+                            },
+                            React.createElement(
+                                Text,
+                                { style: { color: active ? "#ffffff" : "#dbdee1", fontSize: 11, fontWeight: "700" } },
+                                opt.short
+                            )
+                        );
+                    })
                 ),
-                moodList,
-                quickToggleRow("showStyleBadge", "🏷 Значок стиля на сердечке"),
-                quickToggleRow("nyashkaMode", "🐱 Режим няшки (а→я, у→ю, ny/ñ)"),
-                quickToggleRow("addTails", "💬 Дописки в конце"),
-                quickToggleRow("addRpActions", "✨ RP-действия"),
-                quickToggleRow("addKaomoji", "😊 Каомодзи"),
-                quickToggleRow("addPrefix", "🗣 Вступления"),
-                quickToggleRow("skipEmojiOnly", "😳 Фильтр эмодзи")
+                accordionHeader("emotions", "😳 Эмоции (" + curMoodShort + ")"),
+                renderMoodGroup("emotions", ["random_cute", "random_all"].concat(EMOTION_KEYS)),
+                accordionHeader("archetypes", "🎭 Архетипы / Персонажи"),
+                renderMoodGroup("archetypes", ARCHETYPE_KEYS),
+                accordionHeader("effects", "🎛️ Эффекты и фишки"),
+                effectsBody,
+                accordionHeader("smart", "🧠 Умные режимы"),
+                smartBody,
+                blacklistRows
             ),
             React.createElement(
                 View,
@@ -2461,6 +2774,8 @@ function ShyChatInputButton() {
     const curMoodShort = moodInfo.short || curMood;
     const activeColor = moodInfo.color || "#ff77b7";
     const showBadge = enabled && Boolean(SettingsStore.get("showStyleBadge"));
+    const ctx = getCurrentChannelContext();
+    const blockedHere = SettingsStore.isBlockedHere(ctx.channelId, ctx.guildId);
 
     return React.createElement(
         TouchableOpacity,
@@ -2470,7 +2785,11 @@ function ShyChatInputButton() {
                 syncStoreFromProxy();
                 const next = !SettingsStore.get("enabled");
                 SettingsStore.set("enabled", next);
-                notifyToast(next ? ("ShyStutter ВКЛ (" + curMoodShort + ")") : "ShyStutter ВЫКЛ");
+                if (next && blockedHere) {
+                    notifyToast("ShyStutter ВКЛ (но выключен в этом чате)");
+                } else {
+                    notifyToast(next ? ("ShyStutter ВКЛ (" + curMoodShort + ")") : "ShyStutter ВЫКЛ");
+                }
                 forceUpdate();
             },
             onLongPress: function () {
@@ -2485,6 +2804,7 @@ function ShyChatInputButton() {
                 alignItems: "center",
                 justifyContent: "center",
                 marginHorizontal: 2,
+                opacity: blockedHere ? 0.42 : 1,
                 backgroundColor: enabled ? (activeColor + "26") : "transparent"
             }
         },
@@ -2589,6 +2909,7 @@ function logError(label, err) {
 const plugin = {
     onLoad: function () {
         SettingsStore.load();
+        resolveChannelStores();
 
         const MessageActions = metro && (
             metro.findByProps("sendMessage", "sendBotMessage")
@@ -2627,7 +2948,10 @@ const plugin = {
                             }
 
                             if (SettingsStore.get("enabled") && trimmed) {
-                                message.content = transformMessage(raw, true);
+                                const ctx = getCurrentChannelContext(args && args[0]);
+                                if (!SettingsStore.isBlockedHere(ctx.channelId, ctx.guildId)) {
+                                    message.content = transformMessage(raw, true);
+                                }
                             }
                         }
                         return orig.apply(this, args);
@@ -2675,7 +2999,10 @@ const plugin = {
                         if (!SettingsStore.get("enabled")) return;
                         const payload = args && args[0];
                         if (payload && payload.parsedMessage && typeof payload.parsedMessage.content === "string" && payload.parsedMessage.content.trim()) {
-                            payload.parsedMessage.content = transformMessage(payload.parsedMessage.content, true);
+                            const ctx = getCurrentChannelContext(payload.channelId);
+                            if (!SettingsStore.isBlockedHere(ctx.channelId, ctx.guildId)) {
+                                payload.parsedMessage.content = transformMessage(payload.parsedMessage.content, true);
+                            }
                         }
                     })
                 );
@@ -2695,8 +3022,8 @@ const plugin = {
                         {
                             name: "mode",
                             displayName: "mode",
-                            description: "глупышка | смущенный | игривый | няшка | дописки | рп | ru/uk/en/es",
-                            displayDescription: "глупышка | смущенный | игривый | няшка | дописки | рп | ru/uk/en/es",
+                            description: "глупышка | злой | свой | няшка | субтекст | спойлер | комбо | контекст | значок | ru/uk/en/es",
+                            displayDescription: "глупышка | злой | свой | няшка | субтекст | спойлер | комбо | контекст | значок | ru/uk/en/es",
                             required: false,
                             type: 3
                         }
@@ -2725,6 +3052,8 @@ const plugin = {
             try { unregisterCmd(); } catch (e) {}
             unregisterCmd = null;
         }
+        SelectedChannelStoreRef = null;
+        ChannelStoreRef = null;
     },
 
     settings: Settings
