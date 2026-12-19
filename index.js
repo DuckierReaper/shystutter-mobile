@@ -1291,6 +1291,10 @@ const SettingsStore = {
         if (!["ru", "uk", "en", "es"].includes(merged.language)) merged.language = "ru";
         if (!Array.isArray(merged.disabledChannels)) merged.disabledChannels = [];
         if (!Array.isArray(merged.disabledGuilds)) merged.disabledGuilds = [];
+        if (typeof merged.showChatButton !== "boolean") {
+            merged.showChatButton = true;
+            storage.showChatButton = true;
+        }
         this.data = merged;
     },
     get(key) {
@@ -2125,7 +2129,7 @@ function Settings() {
         const children = [
             renderSection("sec-main", "ShyStutter v4.0.2", [
                 makeSwitch("enabled", "Включить ShyStutter", "Преобразование отправляемых сообщений (команды: .shy или /shy; \\текст — обход, .s текст — принудительно)"),
-                makeSwitch("showChatButton", "♥ Кнопка сердечка в поле ввода", "Тап: вкл/выкл • Удержание: быстрое меню стилей"),
+                makeSwitch("showChatButton", "♥ Кнопка сердечка в поле ввода", "Тап: вкл/выкл • Удержание: быстрое меню (" + (chatHookNames.length ? chatHookNames.join("+") : "нет хука") + ")"),
                 renderDivider("div-m1"),
                 renderRow(
                     "row-emotions",
@@ -2329,8 +2333,18 @@ function Settings() {
                         syncStoreFromProxy();
                         notifyToast(transformMessage(getPreviewSample(), false));
                     }
+                ),
+                renderDivider("div-test"),
+                renderRow(
+                    "row-open-menu",
+                    "🎛️ Открыть быстрое меню",
+                    "Эмоции, Архетипы, эффекты и чёрный список чата",
+                    function () {
+                        syncStoreFromProxy();
+                        openQuickMenu();
+                    }
                 )
-            ])
+            ].filter(Boolean))
         );
 
         return React.createElement(
@@ -2755,48 +2769,79 @@ function openQuickMenu() {
     notifyToast("Открой настройки ShyStutter или используй .shy / /shy");
 }
 
-function ShyChatInputButton() {
+let chatHookNames = [];
+
+const InlineButtonState = {
+    count: 0,
+    listeners: new Set(),
+    mount: function () {
+        this.count++;
+        this.notify();
+    },
+    unmount: function () {
+        if (this.count > 0) this.count--;
+        this.notify();
+    },
+    subscribe: function (fn) {
+        this.listeners.add(fn);
+        return function () {
+            InlineButtonState.listeners.delete(fn);
+        };
+    },
+    notify: function () {
+        this.listeners.forEach(function (fn) {
+            try { fn(); } catch (e) {}
+        });
+    }
+};
+
+function ShyChatInputButton(props) {
     try { useProxy(storage); } catch (e) {}
+    const isFloating = Boolean(props && props.floating);
     const [, forceUpdate] = React.useReducer(function (x) { return x + 1; }, 0);
 
     React.useEffect(function () {
         return SettingsStore.subscribe(forceUpdate);
     }, []);
 
-    if (!React || !SettingsStore.get("showChatButton")) return null;
+    React.useEffect(function () {
+        if (isFloating) return;
+        InlineButtonState.mount();
+        return function () {
+            InlineButtonState.unmount();
+        };
+    }, [isFloating]);
 
-    const RN = ReactNative || {};
-    const TouchableOpacity = RN.TouchableOpacity || RN.View || "View";
-    const Text = RN.Text || "Text";
-    const enabled = Boolean(SettingsStore.get("enabled"));
-    const curMood = SettingsStore.get("mood") || "random_cute";
-    const moodInfo = MOODS[curMood] || MOODS.random_cute || { short: curMood, color: "#ff77b7", badge: "♥" };
-    const curMoodShort = moodInfo.short || curMood;
-    const activeColor = moodInfo.color || "#ff77b7";
-    const showBadge = enabled && Boolean(SettingsStore.get("showStyleBadge"));
-    const ctx = getCurrentChannelContext();
-    const blockedHere = SettingsStore.isBlockedHere(ctx.channelId, ctx.guildId);
+    try {
+        if (!React || !SettingsStore.get("showChatButton")) return null;
 
-    return React.createElement(
-        TouchableOpacity,
-        {
-            accessibilityLabel: "ShyStutter",
-            onPress: function () {
-                syncStoreFromProxy();
-                const next = !SettingsStore.get("enabled");
-                SettingsStore.set("enabled", next);
-                if (next && blockedHere) {
-                    notifyToast("ShyStutter ВКЛ (но выключен в этом чате)");
-                } else {
-                    notifyToast(next ? ("ShyStutter ВКЛ (" + curMoodShort + ")") : "ShyStutter ВЫКЛ");
-                }
-                forceUpdate();
-            },
-            onLongPress: function () {
-                syncStoreFromProxy();
-                openQuickMenu();
-            },
-            style: {
+        const RN = ReactNative || {};
+        const Touchable = RN.TouchableOpacity || RN.Pressable || RN.View || "View";
+        const Text = RN.Text || "Text";
+        const enabled = Boolean(SettingsStore.get("enabled"));
+        const curMood = SettingsStore.get("mood") || "random_cute";
+        const moodInfo = MOODS[curMood] || MOODS.random_cute || { short: curMood, color: "#ff77b7", badge: "♥" };
+        const curMoodShort = moodInfo.short || curMood;
+        const activeColor = moodInfo.color || "#ff77b7";
+        const showBadge = enabled && Boolean(SettingsStore.get("showStyleBadge"));
+        const ctx = getCurrentChannelContext();
+        const blockedHere = SettingsStore.isBlockedHere(ctx.channelId, ctx.guildId);
+
+        const btnStyle = isFloating
+            ? {
+                position: "relative",
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                alignItems: "center",
+                justifyContent: "center",
+                opacity: blockedHere ? 0.42 : 1,
+                backgroundColor: enabled ? "#2b2d31" : "rgba(43, 45, 49, 0.92)",
+                borderWidth: 1,
+                borderColor: enabled ? activeColor : "#4e5058",
+                elevation: 4
+            }
+            : {
                 position: "relative",
                 width: 34,
                 height: 34,
@@ -2806,74 +2851,177 @@ function ShyChatInputButton() {
                 marginHorizontal: 2,
                 opacity: blockedHere ? 0.42 : 1,
                 backgroundColor: enabled ? (activeColor + "26") : "transparent"
-            }
-        },
-        React.createElement(
-            Text,
+            };
+
+        return React.createElement(
+            Touchable,
             {
-                key: "shy-heart-glyph",
-                style: enabled
-                    ? {
-                        fontSize: 20,
-                        lineHeight: 22,
-                        color: activeColor,
-                        textShadowColor: activeColor,
-                        textShadowOffset: { width: 0, height: 0 },
-                        textShadowRadius: 7
+                accessibilityLabel: "ShyStutter",
+                hitSlop: { top: 6, bottom: 6, left: 6, right: 6 },
+                onPress: function () {
+                    syncStoreFromProxy();
+                    const next = !SettingsStore.get("enabled");
+                    SettingsStore.set("enabled", next);
+                    if (next && blockedHere) {
+                        notifyToast("ShyStutter ВКЛ (но выключен в этом чате)");
+                    } else {
+                        notifyToast(next ? ("ShyStutter ВКЛ (" + curMoodShort + ")") : "ShyStutter ВЫКЛ");
                     }
-                    : {
-                        fontSize: 20,
-                        lineHeight: 22,
-                        color: "#b5bac1"
-                    }
+                    forceUpdate();
+                },
+                onLongPress: function () {
+                    syncStoreFromProxy();
+                    openQuickMenu();
+                },
+                style: btnStyle
             },
-            "♥"
-        ),
-        enabled
-            ? React.createElement(
+            React.createElement(
                 Text,
                 {
-                    key: "shy-heart-sparkle",
-                    pointerEvents: "none",
-                    style: {
-                        position: "absolute",
-                        top: 1,
-                        right: 2,
-                        fontSize: 9,
-                        lineHeight: 10,
-                        color: "#ffe4f2"
-                    }
+                    key: "shy-heart-glyph",
+                    style: enabled
+                        ? {
+                            fontSize: 20,
+                            lineHeight: 22,
+                            color: activeColor,
+                            textShadowColor: activeColor,
+                            textShadowOffset: { width: 0, height: 0 },
+                            textShadowRadius: 7
+                        }
+                        : {
+                            fontSize: 20,
+                            lineHeight: 22,
+                            color: "#b5bac1"
+                        }
                 },
-                "✦"
-            )
-            : null,
-        showBadge
-            ? React.createElement(
-                Text,
-                {
-                    key: "shy-heart-badge",
-                    pointerEvents: "none",
-                    style: {
-                        position: "absolute",
-                        right: 0,
-                        bottom: 0,
-                        fontSize: 10,
-                        lineHeight: 12,
-                        textShadowColor: "rgba(0, 0, 0, 0.85)",
-                        textShadowOffset: { width: 0, height: 1 },
-                        textShadowRadius: 2
-                    }
-                },
-                moodInfo.badge || "♥"
-            )
-            : null
-    );
+                "♥"
+            ),
+            enabled
+                ? React.createElement(
+                    Text,
+                    {
+                        key: "shy-heart-sparkle",
+                        style: {
+                            position: "absolute",
+                            top: 1,
+                            right: 2,
+                            fontSize: 9,
+                            lineHeight: 10,
+                            color: "#ffe4f2"
+                        }
+                    },
+                    "✦"
+                )
+                : null,
+            showBadge
+                ? React.createElement(
+                    Text,
+                    {
+                        key: "shy-heart-badge",
+                        style: {
+                            position: "absolute",
+                            right: 0,
+                            bottom: 0,
+                            fontSize: 10,
+                            lineHeight: 12,
+                            textShadowColor: "rgba(0, 0, 0, 0.85)",
+                            textShadowOffset: { width: 0, height: 1 },
+                            textShadowRadius: 2
+                        }
+                    },
+                    moodInfo.badge || "♥"
+                )
+                : null
+        );
+    } catch (err) {
+        logError("ShyChatInputButton render error:", err);
+        return null;
+    }
+}
+
+function ShyFloatingFallbackButton() {
+    try { useProxy(storage); } catch (e) {}
+    const [, forceUpdate] = React.useReducer(function (x) { return x + 1; }, 0);
+    const [ready, setReady] = React.useState(false);
+
+    React.useEffect(function () {
+        return SettingsStore.subscribe(forceUpdate);
+    }, []);
+
+    React.useEffect(function () {
+        return InlineButtonState.subscribe(forceUpdate);
+    }, []);
+
+    React.useEffect(function () {
+        const timer = setTimeout(function () {
+            setReady(true);
+        }, 150);
+        return function () {
+            clearTimeout(timer);
+        };
+    }, []);
+
+    try {
+        if (!React || !ready || InlineButtonState.count > 0 || !SettingsStore.get("showChatButton")) {
+            return null;
+        }
+        const RN = ReactNative || {};
+        const View = RN.View || "View";
+        return React.createElement(
+            View,
+            {
+                key: "shy-stutter-floating-wrap",
+                style: {
+                    position: "absolute",
+                    right: 10,
+                    top: -42,
+                    zIndex: 99,
+                    elevation: 6
+                }
+            },
+            React.createElement(ShyChatInputButton, {
+                key: "shy-stutter-floating-inner",
+                floating: true
+            })
+        );
+    } catch (err) {
+        logError("ShyFloatingFallbackButton render error:", err);
+        return null;
+    }
+}
+
+function wrapSendButtonWithHeart(_, res) {
+    try {
+        if (!SettingsStore.get("showChatButton") || !React) return res;
+        if (res && res.key === "shy-send-row") return res;
+        const RN = ReactNative || {};
+        const View = RN.View || "View";
+        return React.createElement(
+            View,
+            {
+                key: "shy-send-row",
+                style: {
+                    flexDirection: "row",
+                    alignItems: "center",
+                    flexShrink: 0
+                }
+            },
+            React.createElement(ShyChatInputButton, { key: "shy-stutter-chat-btn" }),
+            res || null
+        );
+    } catch (e) {
+        logError("wrapSendButtonWithHeart error:", e);
+        return res;
+    }
 }
 
 function injectChatButton(_, res) {
     try {
-        if (!res || typeof res !== "object" || !SettingsStore.get("showChatButton")) return res;
-        if (!React || typeof React.cloneElement !== "function") return res;
+        if (!SettingsStore.get("showChatButton") || !React) return res;
+        if (!res || typeof res !== "object") {
+            return React.createElement(ShyChatInputButton, { key: "shy-stutter-chat-btn" });
+        }
+        if (typeof React.cloneElement !== "function") return res;
         const props = res.props;
         if (!props) return res;
         const existing = props.children;
@@ -2890,6 +3038,71 @@ function injectChatButton(_, res) {
         logError("injectChatButton error:", e);
         return res;
     }
+}
+
+function findArrayChildrenHost(node, depth, RNView) {
+    if (!node || typeof node !== "object" || depth > 6) return null;
+    const props = node.props;
+    if (!props) return null;
+    const isView = node.type && (node.type === RNView || node.type.displayName === "View" || node.type === "View");
+    if (Array.isArray(props.children) && (depth === 0 || isView)) {
+        return node;
+    }
+    const ch = props.children;
+    if (Array.isArray(ch)) {
+        for (let i = 0; i < ch.length; i++) {
+            const found = findArrayChildrenHost(ch[i], depth + 1, RNView);
+            if (found) return found;
+        }
+    } else if (ch && typeof ch === "object") {
+        return findArrayChildrenHost(ch, depth + 1, RNView);
+    }
+    return null;
+}
+
+function injectGuardFallback(_, res) {
+    try {
+        if (!SettingsStore.get("showChatButton") || !res || typeof res !== "object" || !React) return res;
+        const RN = ReactNative || {};
+        const host = findArrayChildrenHost(res, 0, RN.View);
+        if (!host || !Array.isArray(host.props.children)) return res;
+        const alreadyIn = host.props.children.some(function (c) {
+            return c && c.key === "shy-stutter-fallback-btn";
+        });
+        if (alreadyIn) return res;
+        const fallbackEl = React.createElement(ShyFloatingFallbackButton, { key: "shy-stutter-fallback-btn" });
+        if (host === res && typeof React.cloneElement === "function") {
+            return React.cloneElement.apply(React, [res, null, fallbackEl].concat(res.props.children));
+        }
+        if (Object.isExtensible(host.props.children)) {
+            host.props.children.unshift(fallbackEl);
+        }
+        return res;
+    } catch (e) {
+        logError("injectGuardFallback error:", e);
+        return res;
+    }
+}
+
+function patchComponentTarget(target, afterFn) {
+    if (!target || !patcher || typeof patcher.after !== "function") return null;
+    try {
+        if (target.type && typeof target.type.render === "function") {
+            return patcher.after("render", target.type, afterFn);
+        }
+        if (typeof target.render === "function") {
+            return patcher.after("render", target, afterFn);
+        }
+        if (typeof target.type === "function") {
+            return patcher.after("type", target, afterFn);
+        }
+        if (typeof target.default === "function") {
+            return patcher.after("default", target, afterFn);
+        }
+    } catch (e) {
+        logError("patchComponentTarget error:", e);
+    }
+    return null;
 }
 
 // ============================================================================
@@ -2965,28 +3178,73 @@ const plugin = {
         }
 
         // Inject heart button into mobile Discord chat input bar (separate metro.find call sites!)
-        if (metro && typeof metro.find === "function" && patcher && typeof patcher.after === "function") {
+        chatHookNames = [];
+        InlineButtonState.count = 0;
+
+        if (metro && patcher && typeof patcher.after === "function") {
+            let sendBtnPatched = false;
+
+            // 1. Primary inline target: ChatInputSendButton (Legacy + Visual Refresh)
             try {
-                const ChatInputRightActions = (
-                    metro.find(function (m) { return m && m.type && m.type.displayName === "ChatInputRightActions"; })
-                    || metro.find(function (m) { return m && m.displayName === "ChatInputRightActions"; })
+                const ChatInputSendButton = (
+                    (typeof metro.find === "function" && metro.find(function (m) { return m && m.type && m.type.displayName === "ChatInputSendButton"; }))
+                    || (typeof metro.find === "function" && metro.find(function (m) { return m && m.displayName === "ChatInputSendButton"; }))
+                    || (typeof metro.find === "function" && metro.find(function (m) { return m && m.type && m.type.name === "ChatInputSendButton"; }))
+                    || ((typeof metro.findByProps === "function" && metro.findByProps("ChatInputSendButton")) || {}).ChatInputSendButton
                 );
-                const ChatInputActions = !ChatInputRightActions && (
-                    metro.find(function (m) { return m && m.type && m.type.displayName === "ChatInputActions"; })
-                    || metro.find(function (m) { return m && m.displayName === "ChatInputActions"; })
-                );
-                const target = ChatInputRightActions || ChatInputActions;
-                if (target) {
-                    if (target.type && typeof target.type.render === "function") {
-                        patches.push(patcher.after("render", target.type, injectChatButton));
-                    } else if (typeof target.render === "function") {
-                        patches.push(patcher.after("render", target, injectChatButton));
-                    } else if (typeof target.type === "function") {
-                        patches.push(patcher.after("type", target, injectChatButton));
-                    }
+                const unpatchSend = patchComponentTarget(ChatInputSendButton, wrapSendButtonWithHeart);
+                if (typeof unpatchSend === "function") {
+                    patches.push(unpatchSend);
+                    chatHookNames.push("SendBtn");
+                    sendBtnPatched = true;
                 }
             } catch (e) {
-                logError("Failed to patch chat input button:", e);
+                logError("Failed to patch ChatInputSendButton:", e);
+            }
+
+            // 2. Secondary inline targets: patch BOTH ChatInputRightActions AND ChatInputActions when SendBtn wasn't patched
+            if (!sendBtnPatched && typeof metro.find === "function") {
+                try {
+                    const ChatInputRightActions = (
+                        metro.find(function (m) { return m && m.type && m.type.displayName === "ChatInputRightActions"; })
+                        || metro.find(function (m) { return m && m.displayName === "ChatInputRightActions"; })
+                    );
+                    const unpatchRight = patchComponentTarget(ChatInputRightActions, injectChatButton);
+                    if (typeof unpatchRight === "function") {
+                        patches.push(unpatchRight);
+                        chatHookNames.push("RightActions");
+                    }
+                } catch (e) {
+                    logError("Failed to patch ChatInputRightActions:", e);
+                }
+
+                try {
+                    const ChatInputActions = (
+                        metro.find(function (m) { return m && m.type && m.type.displayName === "ChatInputActions"; })
+                        || metro.find(function (m) { return m && m.displayName === "ChatInputActions"; })
+                    );
+                    const unpatchActions = patchComponentTarget(ChatInputActions, injectChatButton);
+                    if (typeof unpatchActions === "function") {
+                        patches.push(unpatchActions);
+                        chatHookNames.push("Actions");
+                    }
+                } catch (e) {
+                    logError("Failed to patch ChatInputActions:", e);
+                }
+            }
+
+            // 3. Auto-suppressed floating fallback: ChatInputGuardWrapper (ALWAYS patched if found)
+            try {
+                const GuardMod = (
+                    (typeof metro.findByName === "function" && metro.findByName("ChatInputGuardWrapper", false))
+                    || (typeof metro.find === "function" && metro.find(function (m) { return m && m.default && m.default.name === "ChatInputGuardWrapper"; }))
+                );
+                if (GuardMod && typeof GuardMod.default === "function") {
+                    patches.push(patcher.after("default", GuardMod, injectGuardFallback));
+                    chatHookNames.push("GuardFallback");
+                }
+            } catch (e) {
+                logError("Failed to patch ChatInputGuardWrapper:", e);
             }
         }
 
@@ -3052,6 +3310,9 @@ const plugin = {
             try { unregisterCmd(); } catch (e) {}
             unregisterCmd = null;
         }
+        InlineButtonState.count = 0;
+        InlineButtonState.listeners.clear();
+        chatHookNames = [];
         SelectedChannelStoreRef = null;
         ChannelStoreRef = null;
     },
