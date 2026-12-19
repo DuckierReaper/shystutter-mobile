@@ -47,6 +47,7 @@ const DEFAULT_SETTINGS = {
     customActions: "*краснеет*, *прячет лицо*, *улыбается*",
     customKaomoji: ">.<, ^^\", >///<",
     customWordPairs: "привет=приветик, спасибо=спасибки",
+    showChatButton: true,
     showToasts: true
 };
 
@@ -2026,6 +2027,7 @@ function Settings() {
         const children = [
             renderSection("sec-main", "ShyStutter v4.0.2", [
                 makeSwitch("enabled", "Включить ShyStutter", "Преобразование отправляемых сообщений (команды: .shy или /shy)"),
+                makeSwitch("showChatButton", "♥ Кнопка сердечка в поле ввода", "Тап: вкл/выкл • Удержание: быстрое меню стилей"),
                 renderDivider("div-m1"),
                 renderRow(
                     "row-mood",
@@ -2173,7 +2175,342 @@ function Settings() {
 }
 
 // ============================================================================
-// LIFECYCLE (PATCH SEND + REGISTER /shy COMMAND)
+// CHAT INPUT HEART BUTTON & QUICK MENU MODAL (REVENGE / DISCORD MOBILE)
+// ============================================================================
+function QuickMenuModal(props) {
+    try { useProxy(storage); } catch (e) {}
+    const onClose = (props && props.onClose) || function () {};
+    const [, forceUpdate] = React.useReducer(function (x) { return x + 1; }, 0);
+    const [showMoods, setShowMoods] = React.useState(false);
+
+    React.useEffect(function () {
+        return SettingsStore.subscribe(forceUpdate);
+    }, []);
+
+    try {
+        if (!React) return null;
+        const RN = ReactNative || {};
+        const View = RN.View || "View";
+        const ScrollView = RN.ScrollView || View;
+        const Text = RN.Text || "Text";
+        const TouchableOpacity = RN.TouchableOpacity || View;
+        const Switch = RN.Switch;
+
+        const enabled = Boolean(SettingsStore.get("enabled"));
+        const curMood = SettingsStore.get("mood") || "random_cute";
+        const curMoodShort = (MOODS[curMood] && MOODS[curMood].short) || curMood;
+        const curLang = SettingsStore.get("language") || "ru";
+
+        function quickToggleRow(key, label) {
+            const val = Boolean(SettingsStore.get(key));
+            const toggle = function (v) {
+                SettingsStore.set(key, v);
+                forceUpdate();
+            };
+            return React.createElement(
+                TouchableOpacity,
+                {
+                    key: "qt-" + key,
+                    onPress: function () { toggle(!val); },
+                    style: {
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        paddingVertical: 8,
+                        borderBottomWidth: 1,
+                        borderBottomColor: "#383a40"
+                    }
+                },
+                React.createElement(Text, { style: { color: "#f2f3f5", fontSize: 14, flex: 1 } }, label),
+                Switch
+                    ? React.createElement(Switch, { value: val, onValueChange: toggle })
+                    : React.createElement(Text, { style: { color: val ? "#57f287" : "#b5bac1", fontSize: 13 } }, val ? "ВКЛ" : "ВЫКЛ")
+            );
+        }
+
+        const moodList = showMoods
+            ? React.createElement(
+                View,
+                { key: "qm-mood-list", style: { backgroundColor: "#1e1f22", borderRadius: 10, padding: 6, marginVertical: 6 } },
+                Object.keys(MOODS).map(function (key) {
+                    const active = curMood === key;
+                    return React.createElement(
+                        TouchableOpacity,
+                        {
+                            key: "qm-m-" + key,
+                            onPress: function () {
+                                SettingsStore.set("mood", key);
+                                SettingsStore.set("enabled", true);
+                                setShowMoods(false);
+                                notifyToast("Стиль: " + MOODS[key].short);
+                            },
+                            style: {
+                                paddingVertical: 8,
+                                paddingHorizontal: 10,
+                                borderRadius: 8,
+                                backgroundColor: active ? "rgba(255, 119, 183, 0.22)" : "transparent"
+                            }
+                        },
+                        React.createElement(
+                            Text,
+                            { style: { color: active ? "#ff99c9" : "#dbdee1", fontSize: 14 } },
+                            (active ? "● " : "○ ") + MOODS[key].label
+                        )
+                    );
+                })
+            )
+            : null;
+
+        return React.createElement(
+            View,
+            {
+                style: {
+                    backgroundColor: "#2b2d31",
+                    borderRadius: 16,
+                    padding: 14,
+                    width: "88%",
+                    maxHeight: "78%",
+                    alignSelf: "center"
+                }
+            },
+            React.createElement(
+                View,
+                {
+                    style: {
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        marginBottom: 10
+                    }
+                },
+                React.createElement(Text, { style: { color: "#f2f3f5", fontSize: 18, fontWeight: "700" } }, "♥ ShyStutter"),
+                React.createElement(
+                    TouchableOpacity,
+                    {
+                        onPress: function () {
+                            const next = !enabled;
+                            SettingsStore.set("enabled", next);
+                            notifyToast(next ? ("ShyStutter ВКЛ (" + curMoodShort + ")") : "ShyStutter ВЫКЛ");
+                            forceUpdate();
+                        },
+                        style: {
+                            paddingHorizontal: 12,
+                            paddingVertical: 6,
+                            borderRadius: 14,
+                            backgroundColor: enabled ? "#ff77b7" : "#4e5058"
+                        }
+                    },
+                    React.createElement(
+                        Text,
+                        { style: { color: "#ffffff", fontSize: 13, fontWeight: "700" } },
+                        enabled ? "ВКЛ" : "ВЫКЛ"
+                    )
+                )
+            ),
+            React.createElement(
+                ScrollView,
+                { style: { maxHeight: 380 } },
+                React.createElement(
+                    View,
+                    { style: { flexDirection: "row", justifyContent: "space-between", marginBottom: 10 } },
+                    LANG_OPTIONS.map(function (opt) {
+                        const active = curLang === opt.value;
+                        return React.createElement(
+                            TouchableOpacity,
+                            {
+                                key: "qm-lang-" + opt.value,
+                                onPress: function () {
+                                    SettingsStore.set("language", opt.value);
+                                    notifyToast("Язык: " + opt.label);
+                                    forceUpdate();
+                                },
+                                style: {
+                                    flex: 1,
+                                    marginHorizontal: 3,
+                                    paddingVertical: 7,
+                                    borderRadius: 10,
+                                    alignItems: "center",
+                                    backgroundColor: active ? "#ff77b7" : "#1e1f22"
+                                }
+                            },
+                            React.createElement(
+                                Text,
+                                { style: { color: active ? "#ffffff" : "#dbdee1", fontSize: 12, fontWeight: "700" } },
+                                opt.value.toUpperCase()
+                            )
+                        );
+                    })
+                ),
+                React.createElement(
+                    TouchableOpacity,
+                    {
+                        onPress: function () { setShowMoods(!showMoods); },
+                        style: {
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            backgroundColor: "#1e1f22",
+                            borderRadius: 10,
+                            paddingVertical: 10,
+                            paddingHorizontal: 12,
+                            marginBottom: 6
+                        }
+                    },
+                    React.createElement(Text, { style: { color: "#f2f3f5", fontSize: 14, fontWeight: "600" } }, "🎭 Стиль: " + curMoodShort),
+                    React.createElement(Text, { style: { color: "#b5bac1", fontSize: 13 } }, showMoods ? "▲" : "▼")
+                ),
+                moodList,
+                quickToggleRow("nyashkaMode", "🐱 Режим няшки (а→я, у→ю, ny/ñ)"),
+                quickToggleRow("addTails", "💬 Дописки в конце"),
+                quickToggleRow("addRpActions", "✨ RP-действия"),
+                quickToggleRow("addKaomoji", "😊 Каомодзи"),
+                quickToggleRow("addPrefix", "🗣 Вступления"),
+                quickToggleRow("skipEmojiOnly", "😳 Фильтр эмодзи")
+            ),
+            React.createElement(
+                View,
+                { style: { flexDirection: "row", justifyContent: "space-between", marginTop: 12 } },
+                React.createElement(
+                    TouchableOpacity,
+                    {
+                        onPress: function () {
+                            syncStoreFromProxy();
+                            notifyToast(transformMessage(getPreviewSample(), false));
+                        },
+                        style: {
+                            flex: 1,
+                            marginRight: 6,
+                            paddingVertical: 9,
+                            borderRadius: 10,
+                            alignItems: "center",
+                            backgroundColor: "#5865f2"
+                        }
+                    },
+                    React.createElement(Text, { style: { color: "#ffffff", fontSize: 13, fontWeight: "700" } }, "🎲 Показать пример")
+                ),
+                React.createElement(
+                    TouchableOpacity,
+                    {
+                        onPress: onClose,
+                        style: {
+                            paddingHorizontal: 16,
+                            paddingVertical: 9,
+                            borderRadius: 10,
+                            alignItems: "center",
+                            backgroundColor: "#4e5058"
+                        }
+                    },
+                    React.createElement(Text, { style: { color: "#ffffff", fontSize: 13, fontWeight: "700" } }, "Закрыть")
+                )
+            )
+        );
+    } catch (err) {
+        logError("QuickMenuModal render error:", err);
+        const ErrText = (ReactNative && ReactNative.Text) || "Text";
+        return React.createElement(ErrText, { style: { color: "#f23f43", padding: 14 } }, "ShyStutter menu error");
+    }
+}
+
+function openQuickMenu() {
+    try {
+        const Alerts = metro && metro.findByProps("openLazy", "close");
+        const alertsApi = vd && vd.ui && vd.ui.alerts;
+        if (alertsApi && typeof alertsApi.showCustomAlert === "function") {
+            alertsApi.showCustomAlert(QuickMenuModal, {
+                onClose: function () {
+                    try {
+                        if (Alerts && typeof Alerts.close === "function") Alerts.close();
+                    } catch (e) {}
+                }
+            });
+            return;
+        }
+    } catch (e) {
+        logError("Failed to open quick menu:", e);
+    }
+    notifyToast("Открой настройки ShyStutter или используй .shy / /shy");
+}
+
+function ShyChatInputButton() {
+    try { useProxy(storage); } catch (e) {}
+    const [, forceUpdate] = React.useReducer(function (x) { return x + 1; }, 0);
+
+    React.useEffect(function () {
+        return SettingsStore.subscribe(forceUpdate);
+    }, []);
+
+    if (!React || !SettingsStore.get("showChatButton")) return null;
+
+    const RN = ReactNative || {};
+    const TouchableOpacity = RN.TouchableOpacity || RN.View || "View";
+    const Text = RN.Text || "Text";
+    const enabled = Boolean(SettingsStore.get("enabled"));
+    const curMood = SettingsStore.get("mood") || "random_cute";
+    const curMoodShort = (MOODS[curMood] && MOODS[curMood].short) || curMood;
+
+    return React.createElement(
+        TouchableOpacity,
+        {
+            accessibilityLabel: "ShyStutter",
+            onPress: function () {
+                syncStoreFromProxy();
+                const next = !SettingsStore.get("enabled");
+                SettingsStore.set("enabled", next);
+                notifyToast(next ? ("ShyStutter ВКЛ (" + curMoodShort + ")") : "ShyStutter ВЫКЛ");
+                forceUpdate();
+            },
+            onLongPress: function () {
+                syncStoreFromProxy();
+                openQuickMenu();
+            },
+            style: {
+                width: 34,
+                height: 34,
+                borderRadius: 17,
+                alignItems: "center",
+                justifyContent: "center",
+                marginHorizontal: 2,
+                backgroundColor: enabled ? "rgba(255, 119, 183, 0.16)" : "transparent"
+            }
+        },
+        React.createElement(
+            Text,
+            {
+                style: {
+                    fontSize: 20,
+                    lineHeight: 22,
+                    color: enabled ? "#ff77b7" : "#b5bac1"
+                }
+            },
+            "♥"
+        )
+    );
+}
+
+function injectChatButton(_, res) {
+    try {
+        if (!res || typeof res !== "object" || !SettingsStore.get("showChatButton")) return res;
+        if (!React || typeof React.cloneElement !== "function") return res;
+        const props = res.props;
+        if (!props) return res;
+        const existing = props.children;
+        const list = Array.isArray(existing)
+            ? existing.slice()
+            : (existing != null ? [existing] : []);
+        const alreadyIn = list.some(function (c) {
+            return c && c.key === "shy-stutter-chat-btn";
+        });
+        if (alreadyIn) return res;
+        list.unshift(React.createElement(ShyChatInputButton, { key: "shy-stutter-chat-btn" }));
+        return React.cloneElement.apply(React, [res, null].concat(list));
+    } catch (e) {
+        logError("injectChatButton error:", e);
+        return res;
+    }
+}
+
+// ============================================================================
+// LIFECYCLE (PATCH SEND + CHAT INPUT BUTTON + REGISTER /shy COMMAND)
 // ============================================================================
 const patches = [];
 let unregisterCmd = null;
@@ -2238,6 +2575,32 @@ const plugin = {
             }
         } else {
             logError("MessageActions.sendMessage not found");
+        }
+
+        // Inject heart button into mobile Discord chat input bar (separate metro.find call sites!)
+        if (metro && typeof metro.find === "function" && patcher && typeof patcher.after === "function") {
+            try {
+                const ChatInputRightActions = (
+                    metro.find(function (m) { return m && m.type && m.type.displayName === "ChatInputRightActions"; })
+                    || metro.find(function (m) { return m && m.displayName === "ChatInputRightActions"; })
+                );
+                const ChatInputActions = !ChatInputRightActions && (
+                    metro.find(function (m) { return m && m.type && m.type.displayName === "ChatInputActions"; })
+                    || metro.find(function (m) { return m && m.displayName === "ChatInputActions"; })
+                );
+                const target = ChatInputRightActions || ChatInputActions;
+                if (target) {
+                    if (target.type && typeof target.type.render === "function") {
+                        patches.push(patcher.after("render", target.type, injectChatButton));
+                    } else if (typeof target.render === "function") {
+                        patches.push(patcher.after("render", target, injectChatButton));
+                    } else if (typeof target.type === "function") {
+                        patches.push(patcher.after("type", target, injectChatButton));
+                    }
+                }
+            } catch (e) {
+                logError("Failed to patch chat input button:", e);
+            }
         }
 
         try {

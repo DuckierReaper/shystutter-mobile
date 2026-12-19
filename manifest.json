@@ -1,6 +1,6 @@
 {
   "name": "ShyStutter",
-  "description": "15 милых/аниме стилей (RU/UK/EN/ES), режим няшки, Глупышка, RP-действия и фильтр эмодзи. Вкл/выкл: /shy или .shy",
+  "description": "15 милых/аниме стилей (RU/UK/EN/ES), кнопка ♥ в поле ввода, режим няшки, Глупышка, RP-действия и фильтр эмодзи.",
   "authors": [
     {
       "name": "Antigravity",
@@ -11,5 +11,5 @@
   "vendetta": {
     "icon": "HeartIcon"
   },
-  "hash": "c94f74d034dfed3e03bed67b618c8590158a003cf1985fff90d4a68875a3e854"
+  "hash": "91bd39964cf272244c0426a331d7b5bd669c028a322e5caa90a2dc30276fcf6b"
 }
