@@ -2028,6 +2028,7 @@ function Settings() {
             renderSection("sec-main", "ShyStutter v4.0.2", [
                 makeSwitch("enabled", "Включить ShyStutter", "Преобразование отправляемых сообщений (команды: .shy или /shy)"),
                 makeSwitch("showChatButton", "♥ Кнопка сердечка в поле ввода", "Тап: вкл/выкл • Удержание: быстрое меню стилей"),
+                makeSwitch("showStyleBadge", "🏷 Значок стиля на сердечке", "Показывает эмодзи выбранного стиля в углу сердечка (как на ПК)"),
                 renderDivider("div-m1"),
                 renderRow(
                     "row-mood",
@@ -2198,7 +2199,9 @@ function QuickMenuModal(props) {
 
         const enabled = Boolean(SettingsStore.get("enabled"));
         const curMood = SettingsStore.get("mood") || "random_cute";
-        const curMoodShort = (MOODS[curMood] && MOODS[curMood].short) || curMood;
+        const moodInfo = MOODS[curMood] || MOODS.random_cute || { short: curMood, color: "#ff77b7", badge: "♥" };
+        const curMoodShort = moodInfo.short || curMood;
+        const activeColor = moodInfo.color || "#ff77b7";
         const curLang = SettingsStore.get("language") || "ru";
 
         function quickToggleRow(key, label) {
@@ -2234,6 +2237,7 @@ function QuickMenuModal(props) {
                 { key: "qm-mood-list", style: { backgroundColor: "#1e1f22", borderRadius: 10, padding: 6, marginVertical: 6 } },
                 Object.keys(MOODS).map(function (key) {
                     const active = curMood === key;
+                    const itemColor = (MOODS[key] && MOODS[key].color) || "#ff77b7";
                     return React.createElement(
                         TouchableOpacity,
                         {
@@ -2248,12 +2252,12 @@ function QuickMenuModal(props) {
                                 paddingVertical: 8,
                                 paddingHorizontal: 10,
                                 borderRadius: 8,
-                                backgroundColor: active ? "rgba(255, 119, 183, 0.22)" : "transparent"
+                                backgroundColor: active ? (itemColor + "33") : "transparent"
                             }
                         },
                         React.createElement(
                             Text,
-                            { style: { color: active ? "#ff99c9" : "#dbdee1", fontSize: 14 } },
+                            { style: { color: active ? itemColor : "#dbdee1", fontSize: 14, fontWeight: active ? "700" : "400" } },
                             (active ? "● " : "○ ") + MOODS[key].label
                         )
                     );
@@ -2283,7 +2287,13 @@ function QuickMenuModal(props) {
                         marginBottom: 10
                     }
                 },
-                React.createElement(Text, { style: { color: "#f2f3f5", fontSize: 18, fontWeight: "700" } }, "♥ ShyStutter"),
+                React.createElement(
+                    Text,
+                    { style: { color: "#f2f3f5", fontSize: 18, fontWeight: "700" } },
+                    React.createElement(Text, { style: { color: enabled ? activeColor : "#b5bac1" } }, "♥ "),
+                    "ShyStutter ",
+                    enabled ? (moodInfo.badge || "") : ""
+                ),
                 React.createElement(
                     TouchableOpacity,
                     {
@@ -2297,7 +2307,7 @@ function QuickMenuModal(props) {
                             paddingHorizontal: 12,
                             paddingVertical: 6,
                             borderRadius: 14,
-                            backgroundColor: enabled ? "#ff77b7" : "#4e5058"
+                            backgroundColor: enabled ? activeColor : "#4e5058"
                         }
                     },
                     React.createElement(
@@ -2330,7 +2340,7 @@ function QuickMenuModal(props) {
                                     paddingVertical: 7,
                                     borderRadius: 10,
                                     alignItems: "center",
-                                    backgroundColor: active ? "#ff77b7" : "#1e1f22"
+                                    backgroundColor: active ? activeColor : "#1e1f22"
                                 }
                             },
                             React.createElement(
@@ -2360,6 +2370,7 @@ function QuickMenuModal(props) {
                     React.createElement(Text, { style: { color: "#b5bac1", fontSize: 13 } }, showMoods ? "▲" : "▼")
                 ),
                 moodList,
+                quickToggleRow("showStyleBadge", "🏷 Значок стиля на сердечке"),
                 quickToggleRow("nyashkaMode", "🐱 Режим няшки (а→я, у→ю, ny/ñ)"),
                 quickToggleRow("addTails", "💬 Дописки в конце"),
                 quickToggleRow("addRpActions", "✨ RP-действия"),
@@ -2446,7 +2457,10 @@ function ShyChatInputButton() {
     const Text = RN.Text || "Text";
     const enabled = Boolean(SettingsStore.get("enabled"));
     const curMood = SettingsStore.get("mood") || "random_cute";
-    const curMoodShort = (MOODS[curMood] && MOODS[curMood].short) || curMood;
+    const moodInfo = MOODS[curMood] || MOODS.random_cute || { short: curMood, color: "#ff77b7", badge: "♥" };
+    const curMoodShort = moodInfo.short || curMood;
+    const activeColor = moodInfo.color || "#ff77b7";
+    const showBadge = enabled && Boolean(SettingsStore.get("showStyleBadge"));
 
     return React.createElement(
         TouchableOpacity,
@@ -2464,26 +2478,75 @@ function ShyChatInputButton() {
                 openQuickMenu();
             },
             style: {
+                position: "relative",
                 width: 34,
                 height: 34,
                 borderRadius: 17,
                 alignItems: "center",
                 justifyContent: "center",
                 marginHorizontal: 2,
-                backgroundColor: enabled ? "rgba(255, 119, 183, 0.16)" : "transparent"
+                backgroundColor: enabled ? (activeColor + "26") : "transparent"
             }
         },
         React.createElement(
             Text,
             {
-                style: {
-                    fontSize: 20,
-                    lineHeight: 22,
-                    color: enabled ? "#ff77b7" : "#b5bac1"
-                }
+                key: "shy-heart-glyph",
+                style: enabled
+                    ? {
+                        fontSize: 20,
+                        lineHeight: 22,
+                        color: activeColor,
+                        textShadowColor: activeColor,
+                        textShadowOffset: { width: 0, height: 0 },
+                        textShadowRadius: 7
+                    }
+                    : {
+                        fontSize: 20,
+                        lineHeight: 22,
+                        color: "#b5bac1"
+                    }
             },
             "♥"
-        )
+        ),
+        enabled
+            ? React.createElement(
+                Text,
+                {
+                    key: "shy-heart-sparkle",
+                    pointerEvents: "none",
+                    style: {
+                        position: "absolute",
+                        top: 1,
+                        right: 2,
+                        fontSize: 9,
+                        lineHeight: 10,
+                        color: "#ffe4f2"
+                    }
+                },
+                "✦"
+            )
+            : null,
+        showBadge
+            ? React.createElement(
+                Text,
+                {
+                    key: "shy-heart-badge",
+                    pointerEvents: "none",
+                    style: {
+                        position: "absolute",
+                        right: 0,
+                        bottom: 0,
+                        fontSize: 10,
+                        lineHeight: 12,
+                        textShadowColor: "rgba(0, 0, 0, 0.85)",
+                        textShadowOffset: { width: 0, height: 1 },
+                        textShadowRadius: 2
+                    }
+                },
+                moodInfo.badge || "♥"
+            )
+            : null
     );
 }
 
