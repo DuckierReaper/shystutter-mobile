@@ -252,7 +252,7 @@ function applyNyashka(token, lang = "ru") {
             out = out.replace(/[rl]/gi, (ch) => Math.random() > 0.85 ? ch : matchCaseChar(ch, "w"));
         } else if (lang === "es") {
             out = out.replace(/n([aeouáéóú])/gi, (_, v) => matchCaseChar(v === v.toUpperCase() ? "N" : "n", "ñ") + v);
-            out = out.replace(/(?<![rl])[rl](?![rl])/gi, (ch) => Math.random() > 0.65 ? ch : matchCaseChar(ch, "w"));
+            out = out.replace(/([rl]+)/gi, (m) => (m.length === 1 && Math.random() <= 0.65) ? matchCaseChar(m, "w") : m);
         }
 
         return out;
@@ -1392,15 +1392,20 @@ function stylizePunctuationInSegment(text, moodKey, moodObj) {
         return out;
     }
 
-    out = out.replace(/(?<![!?])!(?![!?])/g, () => {
-        return moodKey === "chuunibyou"
-            ? pickFresh("punct-chuu", ["...!!", "!!", "!!"])
-            : pickFresh("punct-excl", ["!!", "!!", "!!..", "~!", "!!"]);
+    out = out.replace(/([!?]+)/g, (m) => {
+        if (m === "!") {
+            return moodKey === "chuunibyou"
+                ? pickFresh("punct-chuu", ["...!!", "!!", "!!"])
+                : pickFresh("punct-excl", ["!!", "!!", "!!..", "~!", "!!"]);
+        }
+        if (m === "?") {
+            return pickFresh("punct-quest", ["??..", "??", "?..", "??..", "?!"]);
+        }
+        return m;
     });
 
-    out = out.replace(/(?<![!?])\?(?![!?])/g, () => pickFresh("punct-quest", ["??..", "??", "?..", "??..", "?!"]));
-
-    out = out.replace(/(?<!\.)\.(?!\.)/g, () => {
+    out = out.replace(/(\.+)/g, (m) => {
+        if (m !== ".") return m;
         return Math.random() < moodObj.tildeChance ? "~" : pickFresh("punct-dot", ["..", "...", ".."]);
     });
 
@@ -1843,8 +1848,43 @@ const STUTTER_OPTIONS = [
     { label: "Экстрим (85%)", value: 0.85 }
 ];
 
+function resolveUiComponents() {
+    // Tier 1: Modern Discord Redesign (TableRowGroup / TableSwitchRow / TableRow)
+    try {
+        const trgMod = metro && metro.findByProps("TableRowGroup");
+        const tsrMod = metro && metro.findByProps("TableSwitchRow");
+        const trMod = metro && metro.findByProps("TableRow");
+        const TableRowGroup = trgMod && trgMod.TableRowGroup;
+        const TableSwitchRow = tsrMod && tsrMod.TableSwitchRow;
+        const TableRow = trMod && trMod.TableRow;
+        if (TableRowGroup && TableSwitchRow && TableRow) {
+            return {
+                tier: "redesign",
+                Section: TableRowGroup,
+                SwitchRow: TableSwitchRow,
+                Row: TableRow,
+                Divider: null
+            };
+        }
+    } catch (e) {}
+
+    // Tier 2: Legacy Vendetta Forms
+    if (Forms && Forms.FormSection && Forms.FormSwitchRow && Forms.FormRow) {
+        return {
+            tier: "forms",
+            Section: Forms.FormSection,
+            SwitchRow: Forms.FormSwitchRow,
+            Row: Forms.FormRow,
+            Divider: Forms.FormDivider || null
+        };
+    }
+
+    // Tier 3: Pure React Native fallback
+    return { tier: "rn" };
+}
+
 function Settings() {
-    useProxy(storage);
+    try { useProxy(storage); } catch (e) {}
     const [, forceUpdate] = React.useReducer(function (x) { return x + 1; }, 0);
     const [openSection, setOpenSection] = React.useState(null);
 
@@ -1852,173 +1892,284 @@ function Settings() {
         return SettingsStore.subscribe(forceUpdate);
     }, []);
 
-    const ScrollView = ReactNative && ReactNative.ScrollView ? ReactNative.ScrollView : "View";
-    const FormSection = Forms.FormSection;
-    const FormSwitchRow = Forms.FormSwitchRow;
-    const FormRow = Forms.FormRow;
-    const FormDivider = Forms.FormDivider;
+    try {
+        if (!React) return null;
 
-    if (!React || !FormSection || !FormSwitchRow || !FormRow) {
-        return null;
-    }
+        const RN = ReactNative || {};
+        const ScrollView = RN.ScrollView || RN.View || "View";
+        const View = RN.View || "View";
+        const Text = RN.Text || "Text";
+        const Switch = RN.Switch;
+        const TouchableOpacity = RN.TouchableOpacity || View;
+        const ui = resolveUiComponents();
 
-    const curMood = SettingsStore.get("mood") || "random_cute";
-    const curMoodLabel = (MOODS[curMood] && MOODS[curMood].short) || curMood;
-    const curLang = SettingsStore.get("language") || "ru";
-    const curLangObj = LANG_OPTIONS.find(function (o) { return o.value === curLang; });
-    const curLangLabel = curLangObj ? curLangObj.label : "Русский (RU)";
-    const curStutter = SettingsStore.get("stutterChance");
-    const curStutterObj = STUTTER_OPTIONS.find(function (o) { return Math.abs(o.value - curStutter) < 0.05; });
-    const curStutterLabel = curStutterObj ? curStutterObj.label : "Среднее (50%)";
+        const curMood = SettingsStore.get("mood") || "random_cute";
+        const curMoodLabel = (MOODS[curMood] && MOODS[curMood].short) || curMood;
+        const curLang = SettingsStore.get("language") || "ru";
+        const curLangObj = LANG_OPTIONS.find(function (o) { return o.value === curLang; });
+        const curLangLabel = curLangObj ? curLangObj.label : "Русский (RU)";
+        const curStutter = SettingsStore.get("stutterChance");
+        const curStutterObj = STUTTER_OPTIONS.find(function (o) { return Math.abs(o.value - curStutter) < 0.05; });
+        const curStutterLabel = curStutterObj ? curStutterObj.label : "Среднее (50%)";
 
-    function makeSwitch(key, label, subLabel) {
-        return React.createElement(FormSwitchRow, {
-            key: "sw-" + key,
-            label: label,
-            subLabel: subLabel,
-            value: Boolean(SettingsStore.get(key)),
-            onValueChange: function (v) {
+        function renderSection(key, title, sectionChildren) {
+            if (ui.tier === "redesign" || ui.tier === "forms") {
+                return React.createElement(ui.Section, { key: key, title: title }, sectionChildren);
+            }
+            return React.createElement(
+                View,
+                {
+                    key: key,
+                    style: {
+                        backgroundColor: "#2b2d31",
+                        borderRadius: 12,
+                        marginHorizontal: 12,
+                        marginTop: 12,
+                        paddingVertical: 6,
+                        paddingHorizontal: 12
+                    }
+                },
+                React.createElement(
+                    Text,
+                    {
+                        style: {
+                            color: "#b5bac1",
+                            fontSize: 12,
+                            fontWeight: "700",
+                            marginBottom: 6,
+                            textTransform: "uppercase"
+                        }
+                    },
+                    title
+                ),
+                sectionChildren
+            );
+        }
+
+        function renderDivider(key) {
+            if (ui.tier === "forms" && ui.Divider) {
+                return React.createElement(ui.Divider, { key: key });
+            }
+            if (ui.tier === "rn") {
+                return React.createElement(View, {
+                    key: key,
+                    style: { height: 1, backgroundColor: "#3f4147", marginVertical: 4 }
+                });
+            }
+            return null;
+        }
+
+        function renderRow(key, label, subLabel, onPress) {
+            if (ui.tier === "redesign" || ui.tier === "forms") {
+                return React.createElement(ui.Row, {
+                    key: key,
+                    label: label,
+                    subLabel: subLabel,
+                    onPress: onPress
+                });
+            }
+            return React.createElement(
+                TouchableOpacity,
+                {
+                    key: key,
+                    onPress: onPress,
+                    style: { paddingVertical: 10 }
+                },
+                React.createElement(Text, { style: { color: "#f2f3f5", fontSize: 15 } }, label),
+                subLabel
+                    ? React.createElement(Text, { style: { color: "#b5bac1", fontSize: 12, marginTop: 2 } }, subLabel)
+                    : null
+            );
+        }
+
+        function makeSwitch(key, label, subLabel) {
+            const val = Boolean(SettingsStore.get(key));
+            const onChange = function (v) {
                 SettingsStore.set(key, v);
                 forceUpdate();
+            };
+            if (ui.tier === "redesign" || ui.tier === "forms") {
+                return React.createElement(ui.SwitchRow, {
+                    key: "sw-" + key,
+                    label: label,
+                    subLabel: subLabel,
+                    value: val,
+                    onValueChange: onChange
+                });
             }
-        });
-    }
+            return React.createElement(
+                TouchableOpacity,
+                {
+                    key: "sw-" + key,
+                    onPress: function () { onChange(!val); },
+                    style: {
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        paddingVertical: 10
+                    }
+                },
+                React.createElement(
+                    View,
+                    { style: { flex: 1, paddingRight: 10 } },
+                    React.createElement(Text, { style: { color: "#f2f3f5", fontSize: 15 } }, label),
+                    subLabel
+                        ? React.createElement(Text, { style: { color: "#b5bac1", fontSize: 12, marginTop: 2 } }, subLabel)
+                        : null
+                ),
+                Switch
+                    ? React.createElement(Switch, { value: val, onValueChange: onChange })
+                    : React.createElement(Text, { style: { color: val ? "#57f287" : "#b5bac1", fontSize: 14 } }, val ? "ВКЛ" : "ВЫКЛ")
+            );
+        }
 
-    const children = [
-        React.createElement(
-            FormSection,
-            { key: "sec-main", title: "ShyStutter v4.0.2" },
-            makeSwitch("enabled", "Включить ShyStutter", "Преобразование отправляемых сообщений (команды: .shy или /shy)"),
-            React.createElement(FormDivider, { key: "div-m1" }),
-            React.createElement(FormRow, {
-                key: "row-mood",
-                label: "🎭 Стиль: " + curMoodLabel,
-                subLabel: openSection === "mood" ? "Нажми чтобы свернуть список" : "Нажми чтобы выбрать стиль",
-                onPress: function () { setOpenSection(openSection === "mood" ? null : "mood"); }
-            })
-        )
-    ];
+        const children = [
+            renderSection("sec-main", "ShyStutter v4.0.2", [
+                makeSwitch("enabled", "Включить ShyStutter", "Преобразование отправляемых сообщений (команды: .shy или /shy)"),
+                renderDivider("div-m1"),
+                renderRow(
+                    "row-mood",
+                    "🎭 Стиль: " + curMoodLabel,
+                    openSection === "mood" ? "Нажми чтобы свернуть список" : "Нажми чтобы выбрать стиль",
+                    function () { setOpenSection(openSection === "mood" ? null : "mood"); }
+                )
+            ].filter(Boolean))
+        ];
 
-    if (openSection === "mood") {
+        if (openSection === "mood") {
+            children.push(
+                renderSection(
+                    "sec-mood-list",
+                    "Выбор стиля",
+                    Object.keys(MOODS).map(function (key) {
+                        return renderRow(
+                            "mood-" + key,
+                            (curMood === key ? "● " : "○ ") + MOODS[key].label,
+                            null,
+                            function () {
+                                SettingsStore.set("mood", key);
+                                SettingsStore.set("enabled", true);
+                                setOpenSection(null);
+                                notifyToast("Стиль: " + MOODS[key].short);
+                            }
+                        );
+                    })
+                )
+            );
+        }
+
         children.push(
-            React.createElement(
-                FormSection,
-                { key: "sec-mood-list", title: "Выбор стиля" },
-                Object.keys(MOODS).map(function (key) {
-                    return React.createElement(FormRow, {
-                        key: "mood-" + key,
-                        label: (curMood === key ? "● " : "○ ") + MOODS[key].label,
-                        onPress: function () {
-                            SettingsStore.set("mood", key);
-                            SettingsStore.set("enabled", true);
-                            setOpenSection(null);
-                            notifyToast("Стиль: " + MOODS[key].short);
-                        }
-                    });
-                })
-            )
+            renderSection("sec-lang-stutter", "Язык и заикание", [
+                renderRow(
+                    "row-lang",
+                    "🌐 Язык: " + curLangLabel,
+                    openSection === "lang" ? "Нажми чтобы свернуть" : "RU / UK / EN / ES",
+                    function () { setOpenSection(openSection === "lang" ? null : "lang"); }
+                ),
+                renderDivider("div-ls"),
+                renderRow(
+                    "row-stutter",
+                    "💪 Заикание: " + curStutterLabel,
+                    openSection === "stutter" ? "Нажми чтобы свернуть" : "Выбери силу заикания",
+                    function () { setOpenSection(openSection === "stutter" ? null : "stutter"); }
+                )
+            ].filter(Boolean))
+        );
+
+        if (openSection === "lang") {
+            children.push(
+                renderSection(
+                    "sec-lang-list",
+                    "Язык",
+                    LANG_OPTIONS.map(function (opt) {
+                        return renderRow(
+                            "lang-" + opt.value,
+                            (curLang === opt.value ? "● " : "○ ") + opt.label,
+                            null,
+                            function () {
+                                SettingsStore.set("language", opt.value);
+                                setOpenSection(null);
+                                notifyToast("Язык: " + opt.label);
+                            }
+                        );
+                    })
+                )
+            );
+        }
+
+        if (openSection === "stutter") {
+            children.push(
+                renderSection(
+                    "sec-stutter-list",
+                    "Сила заикания",
+                    STUTTER_OPTIONS.map(function (opt) {
+                        const active = Math.abs(opt.value - curStutter) < 0.05;
+                        return renderRow(
+                            "st-" + opt.value,
+                            (active ? "● " : "○ ") + opt.label,
+                            null,
+                            function () {
+                                SettingsStore.set("stutterChance", opt.value);
+                                setOpenSection(null);
+                            }
+                        );
+                    })
+                )
+            );
+        }
+
+        children.push(
+            renderSection("sec-effects", "Эффекты и фильтры", [
+                makeSwitch("nyashkaMode", "🐱 Режим няшки (а→я, у→ю, ny/ñ)", "Стабильная замена гласных под выбранный язык"),
+                makeSwitch("addPrefix", "🗣 Вступления", "О-ой.. / Э-эм.. / Уэээээ.. / Н-ня?.."),
+                makeSwitch("addRpActions", "✨ RP-действия (*краснеет*)", "Добавляет действия в звёздочках"),
+                makeSwitch("rpSubtext", "🔽 RP мелким текстом (-#)", "Выносит RP-действия отдельной строчкой снизу"),
+                makeSwitch("spoilerExtras", "🫣 Прятать дописки/RP в спойлер", "Оборачивает в ||...||"),
+                makeSwitch("softWords", "🎀 Милые замены слов", "привет→приветик, thanks→thankies и др."),
+                makeSwitch("addKaomoji", "😊 Каомодзи", ">.<, ₍ᐢ.ˬ.ᐢ₎, >w<, 🤪"),
+                makeSwitch("addTails", "💬 Дописки в конце", "н-наверное, или нет? (отдельно от каомодзи)"),
+                makeSwitch("addMidInserts", "Паузы в середине фраз", "Вставки между предложениями"),
+                makeSwitch("vowelStretch", "Растягивание гласных и тильды (~)", "привееет, пожаалуйста"),
+                makeSwitch("stylizePunctuation", "Стилизация знаков", ".. / !! / ??.."),
+                makeSwitch("skipEmojiOnly", "Не трогать сообщения только из эмодзи", "Пропускает сообщения без букв (😳, 😂)"),
+                makeSwitch("smartContext", "Умный контекст", "Подстраивает стиль под вопросы и восклицания"),
+                makeSwitch("autoContextMood", "Авто-стиль по смыслу", "спокойной ночи → сонный, прости → смущённый"),
+                makeSwitch("comboMode", "Комбо-смущение", "Чем чаще пишешь подряд, тем сильнее заикание")
+            ])
+        );
+
+        children.push(
+            renderSection("sec-test", "Проверка", [
+                renderRow(
+                    "row-preview",
+                    "🎲 Показать случайный пример",
+                    "Показывает тост с текущим стилем и языком",
+                    function () {
+                        syncStoreFromProxy();
+                        notifyToast(transformMessage(getPreviewSample(), false));
+                    }
+                )
+            ])
+        );
+
+        return React.createElement(
+            ScrollView,
+            { style: { flex: 1, backgroundColor: ui.tier === "rn" ? "#1e1f22" : undefined } },
+            children
+        );
+    } catch (err) {
+        try {
+            if (vd && vd.logger && typeof vd.logger.error === "function") {
+                vd.logger.error("Settings render error:", err);
+            }
+        } catch (e) {}
+        const ErrText = (ReactNative && ReactNative.Text) || "Text";
+        return React.createElement(
+            ErrText,
+            { style: { color: "#f23f43", padding: 16, fontSize: 14 } },
+            "ShyStutter Settings Error: " + String(err && err.message ? err.message : err)
         );
     }
-
-    children.push(
-        React.createElement(
-            FormSection,
-            { key: "sec-lang-stutter", title: "Язык и заикание" },
-            React.createElement(FormRow, {
-                key: "row-lang",
-                label: "🌐 Язык: " + curLangLabel,
-                subLabel: openSection === "lang" ? "Нажми чтобы свернуть" : "RU / UK / EN / ES",
-                onPress: function () { setOpenSection(openSection === "lang" ? null : "lang"); }
-            }),
-            React.createElement(FormDivider, { key: "div-ls" }),
-            React.createElement(FormRow, {
-                key: "row-stutter",
-                label: "💪 Заикание: " + curStutterLabel,
-                subLabel: openSection === "stutter" ? "Нажми чтобы свернуть" : "Выбери силу заикания",
-                onPress: function () { setOpenSection(openSection === "stutter" ? null : "stutter"); }
-            })
-        )
-    );
-
-    if (openSection === "lang") {
-        children.push(
-            React.createElement(
-                FormSection,
-                { key: "sec-lang-list", title: "Язык" },
-                LANG_OPTIONS.map(function (opt) {
-                    return React.createElement(FormRow, {
-                        key: "lang-" + opt.value,
-                        label: (curLang === opt.value ? "● " : "○ ") + opt.label,
-                        onPress: function () {
-                            SettingsStore.set("language", opt.value);
-                            setOpenSection(null);
-                            notifyToast("Язык: " + opt.label);
-                        }
-                    });
-                })
-            )
-        );
-    }
-
-    if (openSection === "stutter") {
-        children.push(
-            React.createElement(
-                FormSection,
-                { key: "sec-stutter-list", title: "Сила заикания" },
-                STUTTER_OPTIONS.map(function (opt) {
-                    const active = Math.abs(opt.value - curStutter) < 0.05;
-                    return React.createElement(FormRow, {
-                        key: "st-" + opt.value,
-                        label: (active ? "● " : "○ ") + opt.label,
-                        onPress: function () {
-                            SettingsStore.set("stutterChance", opt.value);
-                            setOpenSection(null);
-                        }
-                    });
-                })
-            )
-        );
-    }
-
-    children.push(
-        React.createElement(
-            FormSection,
-            { key: "sec-effects", title: "Эффекты и фильтры" },
-            makeSwitch("nyashkaMode", "🐱 Режим няшки (а→я, у→ю, ny/ñ)", "Стабильная замена гласных под выбранный язык"),
-            makeSwitch("addPrefix", "🗣 Вступления", "О-ой.. / Э-эм.. / Уэээээ.. / Н-ня?.."),
-            makeSwitch("addRpActions", "✨ RP-действия (*краснеет*)", "Добавляет действия в звёздочках"),
-            makeSwitch("rpSubtext", "🔽 RP мелким текстом (-#)", "Выносит RP-действия отдельной строчкой снизу"),
-            makeSwitch("spoilerExtras", "🫣 Прятать дописки/RP в спойлер", "Оборачивает в ||...||"),
-            makeSwitch("softWords", "🎀 Милые замены слов", "привет→приветик, thanks→thankies и др."),
-            makeSwitch("addKaomoji", "😊 Каомодзи", ">.<, ₍ᐢ.ˬ.ᐢ₎, >w<, 🤪"),
-            makeSwitch("addTails", "💬 Дописки в конце", "н-наверное, или нет? (отдельно от каомодзи)"),
-            makeSwitch("addMidInserts", "Паузы в середине фраз", "Вставки между предложениями"),
-            makeSwitch("vowelStretch", "Растягивание гласных и тильды (~)", "привееет, пожаалуйста"),
-            makeSwitch("stylizePunctuation", "Стилизация знаков", ".. / !! / ??.."),
-            makeSwitch("skipEmojiOnly", "Не трогать сообщения только из эмодзи", "Пропускает сообщения без букв (😳, 😂)"),
-            makeSwitch("smartContext", "Умный контекст", "Подстраивает стиль под вопросы и восклицания"),
-            makeSwitch("autoContextMood", "Авто-стиль по смыслу", "спокойной ночи → сонный, прости → смущённый"),
-            makeSwitch("comboMode", "Комбо-смущение", "Чем чаще пишешь подряд, тем сильнее заикание")
-        )
-    );
-
-    children.push(
-        React.createElement(
-            FormSection,
-            { key: "sec-test", title: "Проверка" },
-            React.createElement(FormRow, {
-                key: "row-preview",
-                label: "🎲 Показать случайный пример",
-                subLabel: "Показывает тост с текущим стилем и языком",
-                onPress: function () {
-                    syncStoreFromProxy();
-                    notifyToast(transformMessage(getPreviewSample(), false));
-                }
-            })
-        )
-    );
-
-    return React.createElement(ScrollView, { style: { flex: 1 } }, children);
 }
 
 // ============================================================================
@@ -2027,64 +2178,84 @@ function Settings() {
 const patches = [];
 let unregisterCmd = null;
 
+function logError(label, err) {
+    try {
+        if (vd && vd.logger && typeof vd.logger.error === "function") {
+            vd.logger.error(label, err);
+        }
+    } catch (e) {}
+}
+
 const plugin = {
     onLoad: function () {
         SettingsStore.load();
 
         const MessageActions = metro && (
-            metro.findByProps("sendMessage", "receiveMessage")
+            metro.findByProps("sendMessage", "sendBotMessage")
+            || metro.findByProps("sendMessage", "receiveMessage")
             || metro.findByProps("sendMessage", "editMessage")
+            || metro.findByProps("sendMessage")
         );
 
         if (MessageActions && patcher && typeof patcher.instead === "function") {
-            patches.push(
-                patcher.instead("sendMessage", MessageActions, function (args, orig) {
-                    syncStoreFromProxy();
-                    const message = args && args[1];
-                    if (message && typeof message.content === "string") {
-                        const raw = message.content;
-                        const trimmed = raw.trim();
+            try {
+                patches.push(
+                    patcher.instead("sendMessage", MessageActions, function (args, orig) {
+                        syncStoreFromProxy();
+                        const message = args && args[1];
+                        if (message && typeof message.content === "string") {
+                            const raw = message.content;
+                            const trimmed = raw.trim();
 
-                        // Quick chat commands: .shy [arg]
-                        if (trimmed === ".shy" || trimmed.startsWith(".shy ")) {
-                            handleShyCommand(trimmed.slice(4));
-                            return undefined;
-                        }
+                            // Quick chat commands: .shy [arg]
+                            if (trimmed === ".shy" || trimmed.startsWith(".shy ")) {
+                                handleShyCommand(trimmed.slice(4));
+                                return Promise.resolve();
+                            }
 
-                        // Single-message bypass: \text
-                        if (trimmed.startsWith("\\") && trimmed.length > 2) {
-                            message.content = raw.replace(/^(\s*)\\/, "$1");
-                            return orig.apply(this, args);
-                        }
+                            // Single-message bypass: \text
+                            if (trimmed.startsWith("\\") && trimmed.length > 2) {
+                                message.content = raw.replace(/^(\s*)\\/, "$1");
+                                return orig.apply(this, args);
+                            }
 
-                        // Single-message force: .s text
-                        if (trimmed.startsWith(".s ") && trimmed.length > 3) {
-                            const stripped = raw.replace(/^\s*\.s\s+/, "");
-                            message.content = transformMessage(stripped, true);
-                            return orig.apply(this, args);
-                        }
+                            // Single-message force: .s text
+                            if (trimmed.startsWith(".s ") && trimmed.length > 3) {
+                                const stripped = raw.replace(/^\s*\.s\s+/, "");
+                                message.content = transformMessage(stripped, true);
+                                return orig.apply(this, args);
+                            }
 
-                        if (SettingsStore.get("enabled") && trimmed) {
-                            message.content = transformMessage(raw, true);
+                            if (SettingsStore.get("enabled") && trimmed) {
+                                message.content = transformMessage(raw, true);
+                            }
                         }
-                    }
-                    return orig.apply(this, args);
-                })
-            );
+                        return orig.apply(this, args);
+                    })
+                );
+            } catch (e) {
+                logError("Failed to patch sendMessage:", e);
+            }
+        } else {
+            logError("MessageActions.sendMessage not found");
         }
 
-        const UploadModule = metro && metro.findByProps("uploadLocalFiles");
-        if (UploadModule && patcher && typeof patcher.before === "function") {
-            patches.push(
-                patcher.before("uploadLocalFiles", UploadModule, function (args) {
-                    syncStoreFromProxy();
-                    if (!SettingsStore.get("enabled")) return;
-                    const payload = args && args[0];
-                    if (payload && payload.parsedMessage && typeof payload.parsedMessage.content === "string" && payload.parsedMessage.content.trim()) {
-                        payload.parsedMessage.content = transformMessage(payload.parsedMessage.content, true);
-                    }
-                })
-            );
+        try {
+            const UploadModule = metro && metro.findByProps("uploadLocalFiles");
+            if (UploadModule && patcher && typeof patcher.before === "function") {
+                patches.push(
+                    patcher.before("uploadLocalFiles", UploadModule, function (args) {
+                        syncStoreFromProxy();
+                        if (!SettingsStore.get("enabled")) return;
+                        const payload = args && args[0];
+                        if (payload && payload.parsedMessage && typeof payload.parsedMessage.content === "string" && payload.parsedMessage.content.trim()) {
+                            payload.parsedMessage.content = transformMessage(payload.parsedMessage.content, true);
+                        }
+                    })
+                );
+            }
+        } catch (e) {
+            logError("Failed to patch uploadLocalFiles:", e);
         }
 
         if (commandsApi && typeof commandsApi.registerCommand === "function") {
@@ -2113,7 +2284,9 @@ const plugin = {
                     inputType: 1,
                     type: 1
                 });
-            } catch (e) {}
+            } catch (e) {
+                logError("Failed to register /shy command:", e);
+            }
         }
     },
 

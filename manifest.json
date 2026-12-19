@@ -9,7 +9,7 @@
   ],
   "main": "index.js",
   "vendetta": {
-    "icon": "ic_heart"
+    "icon": "HeartIcon"
   },
-  "hash": "2c65e66b6419d7137a3810526fbbc0460dcc5b6159e7b9c6d65a1074292e6c21"
+  "hash": "c94f74d034dfed3e03bed67b618c8590158a003cf1985fff90d4a68875a3e854"
 }
